@@ -40,8 +40,32 @@
             height: 100vh;
             object-fit: cover;
             z-index: 2;
-            opacity: 0.01;
+            opacity: 0.02;
             pointer-events: none;
+        }
+
+        /* 1b. Imperceptible full-screen GPU motion sheen (prevents LG ASBL/TPC static-frame sleep) */
+        #anti-static-sheen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 3;
+            pointer-events: none;
+            opacity: 0.015;
+            background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.8) 50%, transparent 100%);
+            will-change: transform;
+            animation: tv-sheen-sweep 18s linear infinite;
+        }
+
+        @keyframes tv-sheen-sweep {
+            0% {
+                transform: translate3d(-100%, 0, 0);
+            }
+            100% {
+                transform: translate3d(100%, 0, 0);
+            }
         }
 
         /* 2. Active 2D Canvas repaint pixel (bottom-left) */
@@ -126,6 +150,21 @@
             display: block;
             backface-visibility: hidden;
             -webkit-backface-visibility: hidden;
+        }
+
+        /* Subtle anti-static micro-motion for static slides when Parallax is disabled (LG consumer ASBL bypass) */
+        #slides:not(.parallax-enabled):not(.preview-mode) .slide.active img {
+            will-change: transform;
+            animation: tv-micro-motion 24s ease-in-out infinite;
+        }
+
+        @keyframes tv-micro-motion {
+            0%, 100% {
+                transform: translate3d(0, 0, 0) scale(1);
+            }
+            50% {
+                transform: translate3d(1px, -1px, 0) scale(1.005);
+            }
         }
 
         /* =========================================================
@@ -1849,7 +1888,8 @@
     <!-- 1. ANTI-SCREENSAVER: Full-screen video layer (The ONLY known fix for LG WebOS) -->
     <!-- Official WebOS documentation: "Screensaver will NOT appear when a video is playing full screen (100% viewport, position 0,0)." -->
     <video id="hw-video" src="/keepalive.mp4" autoplay loop muted playsinline webkit-playsinline
-        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:2;opacity:0.01;pointer-events:none;"></video>
+        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:2;opacity:0.02;pointer-events:none;"></video>
+    <div id="anti-static-sheen"></div>
 
     <!-- 2. ACTIVE 2D CANVAS REPAINT -->
     <canvas id="keepalive-canvas" width="2" height="2"></canvas>
@@ -2124,7 +2164,9 @@
             currentSlide = 0;
 
             var screenData = data.screen || {};
-            if (screenData.parallax_enabled) {
+            if (isPreview) {
+                container.className = 'preview-mode';
+            } else if (screenData.parallax_enabled) {
                 container.className = 'parallax-enabled';
             } else {
                 container.className = '';
@@ -2681,7 +2723,11 @@
                 sendHeartbeat();
             }, 60000);
 
-            if (isPreview) return;
+            if (isPreview) {
+                var sheen = document.getElementById('anti-static-sheen');
+                if (sheen) sheen.style.display = 'none';
+                return;
+            }
 
             // 3. Layer 0: 9-Minute Smart Hard Navigation Refresh (No blind meta-refresh)
             // Resets Smart TV browser inactivity timer and clears TV GPU/RAM memory,
@@ -2748,15 +2794,49 @@
                 ensureSilentAudio();
             }, 30000);
 
-            // 4. Hardware Video Keep-Alive (4x4px, opacity 0.04, top z-index)
+            // 4. Hardware Video Keep-Alive (100vw x 100vh at (0,0), opacity 0.02) + currentTime stall watchdog
             var hwVideo = document.getElementById('hw-video');
+            var lastHwTime = -1;
+            var stalledChecks = 0;
+            var usingBlankFallback = false;
+
+            function switchHwVideoSource() {
+                if (!hwVideo) return;
+                usingBlankFallback = !usingBlankFallback;
+                hwVideo.src = usingBlankFallback ? '/blank.mp4' : '/keepalive.mp4';
+                try { hwVideo.load(); } catch (e) { }
+                var p = hwVideo.play();
+                if (p !== undefined) p.catch(function () { });
+            }
+
+            if (hwVideo) {
+                hwVideo.addEventListener('error', function () {
+                    if (!usingBlankFallback) switchHwVideoSource();
+                });
+            }
+
             function ensureHwVideoPlaying() {
                 if (!hwVideo) return;
                 try {
                     if (hwVideo.paused || hwVideo.ended) {
+                        stalledChecks = 0;
                         var p = hwVideo.play();
                         if (p !== undefined) p.catch(function () { });
+                        return;
                     }
+                    var curT = Number(hwVideo.currentTime || 0);
+                    if (lastHwTime >= 0 && Math.abs(curT - lastHwTime) < 0.05) {
+                        stalledChecks++;
+                        if (stalledChecks >= 3) {
+                            stalledChecks = 0;
+                            lastHwTime = -1;
+                            switchHwVideoSource();
+                            return;
+                        }
+                    } else {
+                        stalledChecks = 0;
+                    }
+                    lastHwTime = curT;
                 } catch (e) { }
             }
             ensureHwVideoPlaying();
