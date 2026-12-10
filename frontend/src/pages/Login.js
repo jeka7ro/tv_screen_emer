@@ -152,33 +152,18 @@ export const Login = () => {
       className="min-h-screen w-full flex items-center justify-center p-6 relative overflow-hidden" 
       data-testid="login-page"
     >
-      {/* Background Image & Living Aurora Depth Layers */}
+      {/* Background Image Layer */}
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat login-bg-drift"
-          style={{ backgroundImage: 'url("/images/restaurant_kiosk.png")', filter: 'blur(5px)' }}
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: 'url("/images/restaurant_kiosk.png")', filter: 'blur(4px)', transform: 'scale(1.05)' }}
         />
-        <div className="absolute inset-0 bg-slate-950/45" />
-
-        {/* Flowing aurora glow clouds */}
-        <div className="login-orb-a absolute -top-28 -left-24 w-[34rem] h-[34rem] rounded-full bg-rose-500/35 blur-[92px] mix-blend-screen" />
-        <div className="login-orb-b absolute -bottom-28 -right-24 w-[32rem] h-[32rem] rounded-full bg-indigo-500/35 blur-[92px] mix-blend-screen" />
-        <div className="login-orb-c absolute top-1/3 left-1/3 w-[24rem] h-[24rem] rounded-full bg-orange-400/20 blur-[88px] mix-blend-screen" />
+        <div className="absolute inset-0 bg-black/50" />
       </div>
 
       <div className="w-full max-w-md relative z-10 login-card-enter">
-        {/* Animated specular rim border around frosted window */}
-        <div className="relative overflow-hidden rounded-[2.6rem] p-[1.5px] shadow-[0_32px_90px_rgba(0,0,0,0.42)] transition-shadow duration-700 hover:shadow-[0_38px_100px_rgba(0,0,0,0.52)]">
-          <div aria-hidden="true" className="login-border-orbit pointer-events-none" />
-          <div className="relative overflow-hidden bg-white/95 backdrop-blur-3xl rounded-[2.5rem] p-8">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95"
-            />
-            <div
-              className="flex flex-col justify-center items-center pt-2 mb-8 login-field-reveal"
-              style={{ animationDelay: '60ms' }}
-            >
+        <div className="bg-white/95 backdrop-blur-3xl border border-white/60 rounded-[2.5rem] p-8 shadow-[0_30px_60px_rgba(0,0,0,0.18)]">
+          <div className="flex flex-col justify-center items-center pt-2 mb-8">
             {tenantOrg && tenantOrg.id !== 'default_sushimaster' ? (
               <>
                 <div className="brand-logo-wrap w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 font-bold text-2xl shadow-sm mb-3">
@@ -235,7 +220,7 @@ export const Login = () => {
               </div>
             )}
 
-            <div className="login-field-reveal" style={{ animationDelay: '120ms' }}>
+            <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 <Mail className="w-4 h-4 inline mr-1" />
                 Email
@@ -244,14 +229,14 @@ export const Login = () => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-slate-50/85 focus:bg-white text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] focus:shadow-sm outline-none transition-all duration-300"
+                className="w-full bg-slate-50 text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] outline-none transition-all"
                 placeholder={tenantOrg && tenantOrg.id !== 'default_sushimaster' ? `utilizator@${tenantOrg.id}.ro` : "admin@sushimaster.ro"}
                 required
                 data-testid="email-input"
               />
             </div>
 
-            <div className="login-field-reveal" style={{ animationDelay: '170ms' }}>
+            <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 <Lock className="w-4 h-4 inline mr-1" />
                 Parolă
@@ -261,7 +246,7 @@ export const Login = () => {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-slate-50/85 focus:bg-white text-slate-900 rounded-2xl px-4 py-3 pr-12 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] focus:shadow-sm outline-none transition-all duration-300"
+                  className="w-full bg-slate-50 text-slate-900 rounded-2xl px-4 py-3 pr-12 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] outline-none transition-all"
                   placeholder="••••••••"
                   required
                   data-testid="password-input"
@@ -279,7 +264,7 @@ export const Login = () => {
             </div>
 
             {isLogin && (
-              <div className="flex items-center justify-between login-field-reveal" style={{ animationDelay: '220ms' }}>
+              <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2 cursor-pointer group">
                   <div className="relative flex items-center">
                     <input
@@ -288,7 +273,7 @@ export const Login = () => {
                       onChange={(e) => setRememberMe(e.target.checked)}
                       className="sr-only"
                     />
-                    <div className={`w-5 h-5 rounded border-2 transition-all duration-200 ${rememberMe ? 'bg-[#1e293b] border-[#1e293b] scale-100' : 'bg-white border-slate-300 group-hover:border-[#1e293b]'}`}>
+                    <div className={`w-5 h-5 rounded border-2 transition-all duration-200 ${rememberMe ? 'bg-[#1e293b] border-[#1e293b]' : 'bg-white border-slate-300 group-hover:border-[#1e293b]'}`}>
                       {rememberMe && (
                         <svg className="w-full h-full text-white p-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -339,38 +324,36 @@ export const Login = () => {
               </div>
             )}
 
-            <div className="login-field-reveal" style={{ animationDelay: '270ms' }}>
-              <button
-                type="submit"
-                disabled={loading || (!isLogin && !canRegister)}
-                className="login-submit-btn w-full bg-[#1e293b] hover:bg-[#0f172a] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] text-white font-bold py-4 rounded-full shadow-lg shadow-slate-900/25 hover:shadow-xl hover:shadow-slate-900/30 transition-all duration-300 flex items-center justify-center gap-2 mt-6 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
-                data-testid="submit-button"
-              >
-                {loading ? (
-                  <div className="flex items-center justify-center gap-2">
-                    <div className="spinner w-5 h-5 border-white"></div>
-                    Se procesează...
-                  </div>
-                ) : (
-                  <span className="flex items-center justify-center gap-2">
-                    {isLogin ? (
-                      <>
-                        <Lock className="w-4 h-4" />
-                        Autentificare
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="w-4 h-4" />
-                        Creare cont
-                      </>
-                    )}
-                  </span>
-                )}
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={loading || (!isLogin && !canRegister)}
+              className="w-full bg-[#1e293b] hover:bg-[#0f172a] text-white font-bold py-4 rounded-full shadow-lg shadow-slate-800/20 transition-all duration-300 flex items-center justify-center gap-2 mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
+              data-testid="submit-button"
+            >
+              {loading ? (
+                <div className="flex items-center justify-center gap-2">
+                  <div className="spinner w-5 h-5 border-white"></div>
+                  Se procesează...
+                </div>
+              ) : (
+                <span className="flex items-center justify-center gap-2">
+                  {isLogin ? (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      Autentificare
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" />
+                      Creare cont
+                    </>
+                  )}
+                </span>
+              )}
+            </button>
           </form>
 
-          <div className="mt-8 text-center login-field-reveal" style={{ animationDelay: '320ms' }}>
+          <div className="mt-8 text-center">
             {isLogin ? (
               <button
                 onClick={() => setIsLogin(false)}
@@ -389,7 +372,6 @@ export const Login = () => {
               </button>
             )}
           </div>
-        </div>
         </div>
       </div>
     </div>

@@ -8,19 +8,16 @@ import logoWordmarkDark from '../assets/brand/logo_wordmark_dark.png';
 const VARIANT_CONFIG = {
   full: {
     heightClass: 'h-9 sm:h-10',
-    ringInset: '-inset-2',
-    auraClass: '-inset-2',
+    auraClass: '-inset-2.5',
     showWordmark: true,
   },
   icon: {
     heightClass: 'h-10 w-10',
-    ringInset: '-inset-1.5',
-    auraClass: '-inset-1.5',
+    auraClass: '-inset-2',
     showWordmark: false,
   },
   login: {
     heightClass: 'h-16 sm:h-[4.25rem]',
-    ringInset: '-inset-3',
     auraClass: '-inset-3',
     showWordmark: true,
   },
@@ -64,19 +61,11 @@ export const AnimatedBrandLogo = ({
         cfg.heightClass
       } ${isLogin ? 'brand-logo-login' : ''} ${className}`}
     >
-      {/* Interactive TV Screen + Flying Arrow */}
+      {/* Interactive TV Screen + Smooth Gliding Arrow */}
       <span className="brand-tv-stage relative inline-flex items-center justify-center h-full aspect-[260/225] shrink-0">
         <span
           aria-hidden="true"
           className={`brand-logo-aura pointer-events-none absolute rounded-full ${cfg.auraClass}`}
-        />
-        <span
-          aria-hidden="true"
-          className={`brand-signal-ring pointer-events-none absolute rounded-full ${cfg.ringInset}`}
-        />
-        <span
-          aria-hidden="true"
-          className={`brand-signal-ring brand-signal-ring-delay pointer-events-none absolute rounded-full ${cfg.ringInset}`}
         />
 
         <span className="brand-tv-frame relative w-full h-full inline-block">
@@ -97,7 +86,7 @@ export const AnimatedBrandLogo = ({
         </span>
       </span>
 
-      {/* Wordmark with vibrant liquid shimmer */}
+      {/* Wordmark with silky liquid gloss */}
       {cfg.showWordmark && (
         <span className="brand-wordmark-wrap relative inline-flex items-center h-full ml-2 sm:ml-2.5 shrink-0">
           <span className="relative inline-block h-full aspect-[511/225]">
