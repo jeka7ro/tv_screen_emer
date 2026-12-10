@@ -124,6 +124,14 @@ export const DisplayScreen = () => {
   const [timerSeconds, setTimerSeconds] = useState(null);
   const isDebug = searchParams.get('debug') === 'true';
 
+  // Dedicated Brașov player redirect for /player/smbv1..3 or tenant fallback URLs (never in preview/debug)
+  useEffect(() => {
+    if (!isPreview && !isDebug && /^(smbv1|smbv2|smbv3)$/i.test(slug || '')) {
+      const qs = window.location.search ? '&' + window.location.search.substring(1) : '';
+      window.location.replace(`/tv-bv.html?slug=${encodeURIComponent(slug.toLowerCase())}${qs}`);
+    }
+  }, [slug, isPreview, isDebug]);
+
   // ===== ANTI-STANDBY =====
   useEffect(() => {
     if (isPreview) return; // Do not run aggressive hardware keep-alives inside Admin dashboard thumbnails
