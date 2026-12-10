@@ -44,6 +44,25 @@ const isVideoAsset = (url) => {
   return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url);
 };
 
+export const RemoteControlIcon = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="6" y="2" width="12" height="20" rx="3" />
+    <circle cx="12" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="11.5" r="2.3" />
+    <circle cx="9.8" cy="16.8" r="0.8" fill="currentColor" stroke="none" />
+    <circle cx="14.2" cy="16.8" r="0.8" fill="currentColor" stroke="none" />
+  </svg>
+);
+
 export const formatClientAppShort = (app) => {
   if (!app) return '';
   if (/media station x/i.test(app)) return 'Media Station X';

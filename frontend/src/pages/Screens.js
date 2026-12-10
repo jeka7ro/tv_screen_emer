@@ -16,7 +16,7 @@ import { ViewToggle } from '../components/ViewToggle';
 import { BrandSelector } from '../components/BrandSelector';
 import { ScreenSimulation } from '../components/ScreenSimulation';
 import { useConfirm } from '../hooks/useConfirm';
-import { ScreenRemoteModal, ClientAppBadge } from '../components/ScreenRemoteModal';
+import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon } from '../components/ScreenRemoteModal';
 
 // Lightweight thumbnail component — renders a pre-fetched image or video, no API calls
 const ScreenThumbnail = ({ screen, thumbData, thumbLoading }) => {
@@ -793,13 +793,12 @@ export const Screens = () => {
                                   <button
                                     type="button"
                                     onClick={() => setRemoteScreen(screen)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all whitespace-nowrap"
+                                    className="p-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800 rounded-full transition-all text-indigo-600 dark:text-indigo-400 shadow-sm hover:shadow"
                                     title="Telecomandă Live"
                                     aria-label="Telecomandă Live"
                                     data-testid={`remote-table-btn-${screen.id}`}
                                   >
-                                    <Radio className="w-3.5 h-3.5 shrink-0" />
-                                    <span>Telecomandă</span>
+                                    <RemoteControlIcon className="w-4 h-4" />
                                   </button>
                                 )}
                                 <button
@@ -857,27 +856,16 @@ export const Screens = () => {
                           )}
                           <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate" title={screen.name}>{screen.name}</h3>
                         </div>
-                        <div className="flex gap-0.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (selectedScreens.length === 0) setSelectedScreens([screen.id]);
-                              setShowSimulation(true);
-                            }}
-                            className="p-1 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-full text-slate-400 hover:text-blue-500"
-                            title="Simulare"
-                          >
-                            <Monitor className="w-3.5 h-3.5" />
-                          </button>
+                        <div className="flex gap-1 shrink-0">
                           {isAdmin() && (
                             <>
-                              <Link to={`/screens/${screen.id}/design`} className="p-1 hover:bg-white/80 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-brand-600" title="Configurează">
+                              <Link to={`/screens/${screen.id}/design`} className="p-1.5 hover:bg-white/80 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-brand-600" title="Configurează">
                                 <Settings className="w-3.5 h-3.5" />
                               </Link>
-                              <button onClick={() => handleEdit(screen)} className="p-1 hover:bg-white/80 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-brand-600" title="Editează">
+                              <button onClick={() => handleEdit(screen)} className="p-1.5 hover:bg-white/80 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-brand-600" title="Editează">
                                 <Edit className="w-3.5 h-3.5" />
                               </button>
-                              <button onClick={() => handleDelete(screen.id)} className="p-1 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-full text-slate-400 hover:text-rose-500" title="Șterge">
+                              <button onClick={() => handleDelete(screen.id)} className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-full text-slate-400 hover:text-rose-500" title="Șterge">
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </>
@@ -913,24 +901,34 @@ export const Screens = () => {
                         <ClientAppBadge screen={screen} showFallback />
                       </div>
 
-                      {/* Action buttons — crisp labeled pills */}
+                      {/* Action buttons — icon-only controls + Link TV */}
                       <div className="flex gap-1.5 mt-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectedScreens.length === 0) setSelectedScreens([screen.id]);
+                            setShowSimulation(true);
+                          }}
+                          className="p-2 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-full text-blue-500 dark:text-blue-400 border border-blue-200 dark:border-blue-800/70 shrink-0"
+                          title="Simulare"
+                        >
+                          <Monitor className="w-4 h-4" />
+                        </button>
                         {canControlRemote && (
                           <button
                             type="button"
                             onClick={() => setRemoteScreen(screen)}
-                            className="flex-1 flex items-center justify-center gap-1 text-[11px] bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-2 rounded-full font-bold shadow-sm whitespace-nowrap transition-colors"
-                            title="Deschide Telecomandă Live"
-                            aria-label="Telecomandă"
+                            className="p-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-full text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/70 shrink-0 transition-colors"
+                            title="Telecomandă Live"
+                            aria-label="Telecomandă Live"
                             data-testid={`remote-grid-btn-${screen.id}`}
                           >
-                            <Radio className="w-3.5 h-3.5 shrink-0" />
-                            <span>Telecomandă</span>
+                            <RemoteControlIcon className="w-4 h-4" />
                           </button>
                         )}
                         <button
                           onClick={() => handleShowLink(screen)}
-                          className="flex-1 flex items-center justify-center gap-1 text-[11px] bg-brand-600 text-white hover:bg-brand-700 px-2 py-2 rounded-full font-bold shadow-sm whitespace-nowrap transition-colors"
+                          className="flex-1 flex items-center justify-center gap-1.5 text-xs bg-brand-600 text-white hover:bg-brand-700 px-3 py-2 rounded-full font-bold shadow-sm whitespace-nowrap transition-colors"
                         >
                           <LinkIcon className="w-3.5 h-3.5 shrink-0" />
                           <span>Link TV</span>

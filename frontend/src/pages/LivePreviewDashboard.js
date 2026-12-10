@@ -18,7 +18,7 @@ import api from '../utils/api';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Radio as RemoteIcon } from 'lucide-react';
-import { ScreenRemoteModal, ClientAppBadge } from '../components/ScreenRemoteModal';
+import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon } from '../components/ScreenRemoteModal';
 
 export const LivePreviewDashboard = () => {
     const [screens, setScreens] = useState([]);
@@ -585,11 +585,11 @@ export const LivePreviewDashboard = () => {
                                                                         e.stopPropagation();
                                                                         setRemoteScreen(screen);
                                                                     }}
-                                                                    className="absolute top-1.5 right-1.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-600/90 hover:bg-indigo-600 text-white shadow-sm opacity-90 group-hover:opacity-100 transition-opacity"
+                                                                    className="absolute top-1.5 right-1.5 z-20 p-1.5 rounded-full bg-indigo-600/90 hover:bg-indigo-600 text-white shadow-sm opacity-90 group-hover:opacity-100 transition-opacity"
                                                                     title="Telecomandă Live"
+                                                                    aria-label="Telecomandă Live"
                                                                 >
-                                                                    <RemoteIcon className="w-2.5 h-2.5" />
-                                                                    <span>Telecomandă</span>
+                                                                    <RemoteControlIcon className="w-3.5 h-3.5" />
                                                                 </button>
                                                             )}
                                                             <div className="absolute bottom-1 left-1 z-20 opacity-60 group-hover:opacity-100 transition-opacity">
@@ -655,12 +655,12 @@ export const LivePreviewDashboard = () => {
                                                         e.stopPropagation();
                                                         setRemoteScreen(screen);
                                                     }}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 dark:text-indigo-300 dark:border-indigo-800/70 transition-colors shrink-0"
-                                                    title="Deschide Telecomandă Live"
+                                                    className="p-2 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200/80 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 dark:text-indigo-300 dark:border-indigo-800/70 transition-colors shrink-0"
+                                                    title="Telecomandă Live"
+                                                    aria-label="Telecomandă Live"
                                                     data-testid={`live-preview-remote-${screen.id}`}
                                                 >
-                                                    <RemoteIcon className="w-3 h-3 shrink-0" />
-                                                    <span>Telecomandă</span>
+                                                    <RemoteControlIcon className="w-4 h-4" />
                                                 </button>
                                             )}
                                         </div>
