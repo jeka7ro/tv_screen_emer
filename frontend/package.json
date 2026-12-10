@@ -67,6 +67,7 @@
     "postinstall": "patch-package",
     "start": "DISABLE_ESLINT_PLUGIN=true craco start",
     "build": "DISABLE_ESLINT_PLUGIN=true craco build",
+    "postbuild": "node -e \"require('fs').writeFileSync('build/tv-bv-version.json', JSON.stringify({v:String(Date.now())}))\"",
     "test": "craco test"
   },
   "browserslist": {

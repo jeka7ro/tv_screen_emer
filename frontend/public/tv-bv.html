@@ -3342,6 +3342,43 @@
                     }
                 } catch (e) { }
             }, 150000);
+
+            // 8. Auto-reload once when a new frontend deploy version appears on server
+            var bvBuildVersion = null;
+            function checkDeployVersion() {
+                try {
+                    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+                    var vxhr = new XMLHttpRequest();
+                    vxhr.open('GET', '/tv-bv-version.json?t=' + Date.now(), true);
+                    vxhr.timeout = 8000;
+                    vxhr.onreadystatechange = function () {
+                        if (vxhr.readyState !== 4 || vxhr.status !== 200) return;
+                        var ct = (vxhr.getResponseHeader('content-type') || '').toLowerCase();
+                        if (ct && (ct.indexOf('html') !== -1 || ct.indexOf('json') === -1)) return;
+                        try {
+                            var d = JSON.parse(vxhr.responseText);
+                            if (!d || typeof d.v !== 'string' || d.v.length < 6) return;
+                            if (!bvBuildVersion) {
+                                bvBuildVersion = d.v;
+                                return;
+                            }
+                            if (d.v !== bvBuildVersion) {
+                                var lastR = '';
+                                try { lastR = sessionStorage.getItem('bv_reloaded_v') || ''; } catch (e) { }
+                                if (lastR === d.v) {
+                                    bvBuildVersion = d.v;
+                                    return;
+                                }
+                                try { sessionStorage.setItem('bv_reloaded_v', d.v); } catch (e) { }
+                                window.location.reload();
+                            }
+                        } catch (e) { }
+                    };
+                    vxhr.send();
+                } catch (e) { }
+            }
+            setTimeout(checkDeployVersion, 4000);
+            setInterval(checkDeployVersion, 300000);
         }
     </script>
 </body>
