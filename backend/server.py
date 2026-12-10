@@ -1,6 +1,7 @@
+import json
 import asyncio
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Form, status, Request
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Form, status, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -67,6 +68,8 @@ from db import (
     screen_update,
     screen_update_sync,
     screen_update_heartbeat,
+    screen_set_remote_command,
+    screen_clear_remote_command,
     screen_delete,
     screens_count,
     screens_count_online,
@@ -504,11 +507,15 @@ class Screen(BaseModel):
     organization_id: Optional[str] = "default_sushimaster"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     
-    # Extra fields from JOINs
+    # Extra fields from JOINs & live telemetry
     city: Optional[str] = None
     location_name: Optional[str] = None
     current_content_title: Optional[str] = None
     current_content_type: Optional[str] = None
+    client_app: Optional[str] = None
+    client_info: Optional[Dict[str, Any]] = None
+    remote_command: Optional[Dict[str, Any]] = None
+    ws_connected: Optional[bool] = False
 
 class ScreenCreate(BaseModel):
     location_id: str
@@ -1539,7 +1546,9 @@ async def get_screens(request: Request, current_user: User = Depends(get_current
     org_id = get_user_org_id(current_user, request)
     all_screens = await screens_list(org_id=org_id)
     if current_user.role == "manager" and current_user.location_id:
-        return [s for s in all_screens if s["location_id"] == current_user.location_id]
+        all_screens = [s for s in all_screens if s["location_id"] == current_user.location_id]
+    for s in all_screens:
+        s["ws_connected"] = bool(ACTIVE_SCREEN_SOCKETS.get(s.get("id")))
     return all_screens
 
 @api_router.post("/screens", response_model=Screen)
@@ -1635,6 +1644,7 @@ async def get_screen(screen_id: str, request: Request, current_user: User = Depe
     _verify_org_access(screen, current_user, request, "ecranul")
     if current_user.role == "manager" and current_user.location_id and screen.get("location_id") != current_user.location_id:
         raise HTTPException(status_code=403, detail="Acces permis doar la ecranele locației proprii")
+    screen["ws_connected"] = bool(ACTIVE_SCREEN_SOCKETS.get(screen.get("id")))
     return screen
 
 @api_router.put("/screens/{screen_id}", response_model=Screen)
@@ -1664,10 +1674,262 @@ async def delete_screen(screen_id: str, request: Request, current_user: User = D
     await log_activity(current_user.id, current_user.full_name, "delete", "screen", screen_id, "WARNING", {}, organization_id=res_org)
     return {"message": "Screen deleted"}
 
+# Active WebSocket connections per screen_id for instant TV remote control
+ACTIVE_SCREEN_SOCKETS: Dict[str, List[WebSocket]] = {}
+
+_ALLOWED_REMOTE_ACTIONS = {
+    "next", "prev", "pause", "resume", "reload",
+    "jump_slide", "play_content", "play_playlist", "clear_override"
+}
+
+
+def _sanitize_telemetry(body: Dict[str, Any], header_ua: str = "") -> tuple:
+    client_app = body.get("client_app")
+    if isinstance(client_app, str):
+        client_app = client_app.strip()[:60] or None
+    else:
+        client_app = None
+
+    raw_info = body.get("client_info")
+    if not isinstance(raw_info, dict):
+        raw_info = {}
+
+    clean_info: Dict[str, Any] = {}
+    for key, max_len in [
+        ("viewport", 40),
+        ("active_playlist", 160),
+        ("active_slide_title", 180),
+        ("active_slide_url", 500),
+        ("current_url", 300),
+        ("user_agent", 240),
+    ]:
+        val = raw_info.get(key)
+        if val is not None:
+            clean_info[key] = str(val).strip()[:max_len]
+    if "user_agent" not in clean_info and header_ua:
+        clean_info["user_agent"] = header_ua[:240]
+    for int_key in ("active_slide_index", "slides_total"):
+        if raw_info.get(int_key) is not None:
+            try:
+                clean_info[int_key] = int(raw_info[int_key])
+            except Exception:
+                pass
+    for bool_key in ("paused", "msx_mode", "is_override"):
+        if bool_key in raw_info:
+            clean_info[bool_key] = bool(raw_info[bool_key])
+    clean_info["last_telemetry_at"] = datetime.now(timezone.utc).isoformat()
+    return client_app, clean_info if raw_info or client_app else None
+
+
+async def _push_ws_to_screen(screen_id: str, message: Dict[str, Any]) -> int:
+    sockets = list(ACTIVE_SCREEN_SOCKETS.get(screen_id) or [])
+    if not sockets:
+        return 0
+    delivered = 0
+    dead: List[WebSocket] = []
+    for ws in sockets:
+        try:
+            await ws.send_json(message)
+            delivered += 1
+        except Exception:
+            dead.append(ws)
+    if dead:
+        remaining = [ws for ws in (ACTIVE_SCREEN_SOCKETS.get(screen_id) or []) if ws not in dead]
+        if remaining:
+            ACTIVE_SCREEN_SOCKETS[screen_id] = remaining
+        else:
+            ACTIVE_SCREEN_SOCKETS.pop(screen_id, None)
+    return delivered
+
+
+class RemoteCommandRequest(BaseModel):
+    action: str
+    content_id: Optional[str] = None
+    playlist_id: Optional[str] = None
+    index: Optional[int] = None
+
+
 @api_router.post("/screens/{screen_id}/heartbeat")
-async def screen_heartbeat(screen_id: str):
-    await screen_update_heartbeat(screen_id, "online", datetime.now(timezone.utc))
-    return {"message": "Heartbeat received"}
+async def screen_heartbeat(screen_id: str, request: Request):
+    body: Dict[str, Any] = {}
+    try:
+        raw = await request.body()
+        if raw:
+            parsed = json.loads(raw.decode("utf-8"))
+            if isinstance(parsed, dict):
+                body = parsed
+    except Exception:
+        body = {}
+
+    header_ua = request.headers.get("user-agent", "")
+    client_app, clean_info = _sanitize_telemetry(body, header_ua)
+    await screen_update_heartbeat(
+        screen_id,
+        "online",
+        datetime.now(timezone.utc),
+        client_app=client_app,
+        client_info=clean_info,
+    )
+
+    ack_cmd_id = body.get("ack_cmd_id")
+    if ack_cmd_id:
+        await screen_clear_remote_command(screen_id, str(ack_cmd_id))
+
+    scr = await screen_get(screen_id)
+    pending_cmd = scr.get("remote_command") if scr else None
+    return {"message": "Heartbeat received", "pending_command": pending_cmd}
+
+
+@api_router.post("/screens/{screen_id}/remote-command")
+async def send_screen_remote_command(
+    screen_id: str,
+    cmd_req: RemoteCommandRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role not in ("admin", "manager") and not current_user.is_super_admin:
+        raise HTTPException(status_code=403, detail="Acces permis doar pentru Admin sau Manager")
+
+    action = (cmd_req.action or "").strip().lower()
+    if action not in _ALLOWED_REMOTE_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"Acțiune invalidă: {action}")
+
+    screen = await screen_get(screen_id)
+    if not screen:
+        raise HTTPException(status_code=404, detail="Ecranul nu a fost găsit")
+
+    res_org = _verify_org_access(screen, current_user, request, "ecranul")
+    screen_org = screen.get("organization_id") or res_org
+    if current_user.role == "manager" and current_user.location_id and screen.get("location_id") != current_user.location_id:
+        raise HTTPException(status_code=403, detail="Acces permis doar la ecranele locației proprii")
+
+    payload: Dict[str, Any] = {}
+    if action == "jump_slide":
+        payload["index"] = max(0, int(cmd_req.index or 0))
+    elif action == "play_content":
+        if not cmd_req.content_id:
+            raise HTTPException(status_code=400, detail="Lipsește content_id")
+        c = await content_get(cmd_req.content_id)
+        if not c:
+            raise HTTPException(status_code=404, detail="Conținutul nu a fost găsit")
+        _verify_org_access(c, current_user, request, "conținutul")
+        if not current_user.is_super_admin and (c.get("organization_id") or "default_sushimaster") != screen_org:
+            raise HTTPException(status_code=403, detail="Conținutul aparține altei organizații")
+        if current_user.is_super_admin and (c.get("organization_id") or "default_sushimaster") != screen_org:
+            raise HTTPException(status_code=400, detail="Conținutul aparține altei organizații decât ecranul")
+        payload = {
+            "content_id": c["id"],
+            "title": c.get("title") or "Conținut Remote",
+            "type": c.get("type") or "image",
+            "file_url": c.get("file_url") or "",
+            "thumbnail_url": c.get("thumbnail_url") or "",
+            "duration": int(c.get("duration") or 30),
+        }
+    elif action == "play_playlist":
+        if not cmd_req.playlist_id:
+            raise HTTPException(status_code=400, detail="Lipsește playlist_id")
+        pl = await playlist_get(cmd_req.playlist_id)
+        if not pl:
+            raise HTTPException(status_code=404, detail="Playlist-ul nu a fost găsit")
+        _verify_org_access(pl, current_user, request, "playlist-ul")
+        if (pl.get("organization_id") or "default_sushimaster") != screen_org:
+            raise HTTPException(status_code=403, detail="Playlist-ul aparține altei organizații decât ecranul")
+        raw_items = pl.get("items") or []
+        cids = [it.get("content_id") for it in raw_items if it.get("content_id")]
+        cmap = await content_get_many(cids) if cids else {}
+        resolved_items = []
+        for it in raw_items:
+            c = cmap.get(it.get("content_id"))
+            if not c or not c.get("file_url"):
+                continue
+            resolved_items.append({
+                "content_id": c["id"],
+                "title": c.get("title") or pl.get("name") or "Slide",
+                "type": c.get("type") or "image",
+                "file_url": c.get("file_url"),
+                "thumbnail_url": c.get("thumbnail_url") or "",
+                "duration": int(it.get("duration") or c.get("duration") or 10),
+            })
+        if not resolved_items:
+            raise HTTPException(status_code=400, detail="Playlist-ul selectat nu are elemente media valide")
+        payload = {
+            "playlist_id": pl["id"],
+            "playlist_name": pl.get("name") or "Playlist Remote",
+            "items": resolved_items,
+        }
+
+    command = {
+        "cmd_id": str(uuid.uuid4())[:12],
+        "action": action,
+        "payload": payload,
+        "issued_at": datetime.now(timezone.utc).isoformat(),
+        "issued_by": current_user.full_name,
+    }
+    await screen_set_remote_command(screen_id, command)
+    ws_delivered = await _push_ws_to_screen(screen_id, {"type": "command", "command": command})
+    await log_activity(
+        current_user.id,
+        current_user.full_name,
+        "remote_command",
+        "screen",
+        screen_id,
+        "INFO",
+        {"action": action, "ws_delivered": ws_delivered, "cmd_id": command["cmd_id"]},
+        organization_id=screen_org,
+    )
+    return {
+        "message": "Comandă trimisă" if ws_delivered > 0 else "Comandă programată pentru următorul heartbeat",
+        "ws_delivered": ws_delivered,
+        "command": command,
+    }
+
+
+@api_router.websocket("/ws/screen/{slug}")
+async def screen_remote_websocket(websocket: WebSocket, slug: str):
+    await websocket.accept()
+    screen = await screen_get_by_slug(slug)
+    if not screen:
+        await websocket.close(code=4004, reason="Screen not found")
+        return
+    screen_id = screen["id"]
+    ACTIVE_SCREEN_SOCKETS.setdefault(screen_id, []).append(websocket)
+    try:
+        pending = screen.get("remote_command")
+        await websocket.send_json({
+            "type": "connected",
+            "screen_id": screen_id,
+            "slug": screen.get("slug"),
+            "pending_command": pending,
+        })
+        while True:
+            msg = await websocket.receive_json()
+            if not isinstance(msg, dict):
+                continue
+            mtype = msg.get("type")
+            if mtype == "ping":
+                await websocket.send_json({"type": "pong", "ts": int(datetime.now(timezone.utc).timestamp() * 1000)})
+            elif mtype == "ack" and msg.get("cmd_id"):
+                await screen_clear_remote_command(screen_id, str(msg["cmd_id"]))
+            elif mtype == "telemetry":
+                ua = websocket.headers.get("user-agent", "")
+                client_app, clean_info = _sanitize_telemetry(msg, ua)
+                await screen_update_heartbeat(
+                    screen_id,
+                    "online",
+                    datetime.now(timezone.utc),
+                    client_app=client_app,
+                    client_info=clean_info,
+                )
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        conns = ACTIVE_SCREEN_SOCKETS.get(screen_id) or []
+        if websocket in conns:
+            conns.remove(websocket)
+        if not conns:
+            ACTIVE_SCREEN_SOCKETS.pop(screen_id, None)
 
 
 class ForgotPasswordRequest(BaseModel):

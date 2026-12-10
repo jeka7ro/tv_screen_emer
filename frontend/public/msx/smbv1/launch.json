@@ -1,7 +1,7 @@
 {
   "type": "pages",
   "headline": "Brașov — Ecran 1 (smbv1)",
-  "action": "link:https://smr.onl/display/smbv1",
+  "action": "link:https://smr.onl/display/smbv1?msx=1",
   "pages": [
     {
       "items": [
@@ -11,8 +11,8 @@
           "color": "msx-glass",
           "icon": "msx-white-soft:tv",
           "title": "Pornește Ecran 1 (Web Live)",
-          "titleFooter": "Efecte + Sincronizare + Heartbeat",
-          "action": "link:https://smr.onl/display/smbv1"
+          "titleFooter": "Efecte + Sincronizare + Telecomandă Live",
+          "action": "link:https://smr.onl/display/smbv1?msx=1"
         },
         {
           "type": "default",

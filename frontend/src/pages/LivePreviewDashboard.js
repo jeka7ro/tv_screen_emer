@@ -17,6 +17,8 @@ import { toast } from 'sonner';
 import api from '../utils/api';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import { Radio as RemoteIcon } from 'lucide-react';
+import { ScreenRemoteModal, ClientAppBadge } from '../components/ScreenRemoteModal';
 
 export const LivePreviewDashboard = () => {
     const [screens, setScreens] = useState([]);
@@ -25,6 +27,16 @@ export const LivePreviewDashboard = () => {
     const [refreshing, setRefreshing] = useState(false);
     const [selectedScreen, setSelectedScreen] = useState(null);
     const [showFullscreen, setShowFullscreen] = useState(false);
+    const [remoteScreen, setRemoteScreen] = useState(null);
+    const canControlRemote = (() => {
+        try {
+            const u = JSON.parse(localStorage.getItem('user') || 'null');
+            if (!u) return false;
+            return Boolean(u.is_super_admin || u.role === 'admin' || u.role === 'manager');
+        } catch {
+            return false;
+        }
+    })();
     const [layoutMode, setLayoutMode] = useState('grid'); // 'grid' | 'seamless' | 'simulare'
     const [simulareScreenIds, setSimulareScreenIds] = useState([]);
 
@@ -168,6 +180,14 @@ export const LivePreviewDashboard = () => {
 
     return (
         <DashboardLayout>
+            <ScreenRemoteModal
+                screen={remoteScreen}
+                open={Boolean(remoteScreen)}
+                onOpenChange={(isOpen) => {
+                    if (!isOpen) setRemoteScreen(null);
+                }}
+                onUpdated={loadData}
+            />
             <div className="animate-in">
                 {/* Header */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
@@ -604,10 +624,32 @@ export const LivePreviewDashboard = () => {
                                 </div>
                                 {layoutMode === 'grid' && (
                                     <>
-                                        <h3 className="font-bold text-slate-800 dark:text-slate-200 mb-2 flex items-center gap-2">
-                                            <Monitor className="w-4 h-4" />
-                                            {screen.name}
-                                        </h3>
+                                        <div className="flex items-start justify-between gap-2 mb-2 min-w-0">
+                                            <h3 className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 min-w-0">
+                                                <Monitor className="w-4 h-4 shrink-0" />
+                                                <span className="truncate">{screen.name}</span>
+                                            </h3>
+                                            {canControlRemote && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setRemoteScreen(screen);
+                                                    }}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 dark:text-indigo-300 dark:border-indigo-800/70 transition-colors shrink-0"
+                                                    title="Deschide Telecomandă Live"
+                                                    data-testid={`live-preview-remote-${screen.id}`}
+                                                >
+                                                    <RemoteIcon className="w-3 h-3 shrink-0" />
+                                                    <span>Telecomandă</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                        {(screen.client_app || screen.ws_connected || screen.client_info?.active_slide_title) && (
+                                            <div className="mb-2">
+                                                <ClientAppBadge screen={screen} />
+                                            </div>
+                                        )}
                                         <div className="space-y-1.5 text-sm">
                                             <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
                                                 <MapPin className="w-3.5 h-3.5" />
@@ -655,10 +697,22 @@ export const LivePreviewDashboard = () => {
             <Dialog open={showFullscreen} onOpenChange={setShowFullscreen}>
                 <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Monitor className="w-5 h-5" />
-                            {selectedScreen?.name}
-                        </DialogTitle>
+                        <div className="flex items-center justify-between gap-3 pr-8">
+                            <DialogTitle className="flex items-center gap-2 min-w-0">
+                                <Monitor className="w-5 h-5 shrink-0" />
+                                <span className="truncate">{selectedScreen?.name}</span>
+                            </DialogTitle>
+                            {canControlRemote && selectedScreen && (
+                                <button
+                                    type="button"
+                                    onClick={() => setRemoteScreen(selectedScreen)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shrink-0"
+                                >
+                                    <RemoteIcon className="w-3.5 h-3.5" />
+                                    <span>Telecomandă Live</span>
+                                </button>
+                            )}
+                        </div>
                         <DialogDescription className="sr-only">Previzualizare ecran fullscreen</DialogDescription>
                     </DialogHeader>
 

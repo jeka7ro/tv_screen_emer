@@ -1,7 +1,7 @@
 {
   "type": "pages",
   "headline": "Brașov — Ecran 2 (smbv2)",
-  "action": "link:https://smr.onl/display/smbv2",
+  "action": "link:https://smr.onl/display/smbv2?msx=1",
   "pages": [
     {
       "items": [
@@ -11,8 +11,8 @@
           "color": "msx-glass",
           "icon": "msx-white-soft:tv",
           "title": "Pornește Ecran 2 (Web Live)",
-          "titleFooter": "Efecte + Sincronizare + Heartbeat",
-          "action": "link:https://smr.onl/display/smbv2"
+          "titleFooter": "Efecte + Sincronizare + Telecomandă Live",
+          "action": "link:https://smr.onl/display/smbv2?msx=1"
         },
         {
           "type": "default",

@@ -250,6 +250,9 @@ async def init_db() -> None:
         ("happy_hour_timer_position", "TEXT", "'top-center'"),
         ("sync_created_by", "TEXT", "NULL"),
         ("sync_created_at", "TIMESTAMPTZ", "NULL"),
+        ("client_app", "TEXT", "NULL"),
+        ("client_info", "JSONB", "'{}'::jsonb"),
+        ("remote_command", "JSONB", "NULL"),
     ]:
         try:
             await pool.execute(f"ALTER TABLE screens ADD COLUMN IF NOT EXISTS {col} {col_type} DEFAULT {default}")
@@ -315,6 +318,15 @@ def _row(r: Optional[asyncpg.Record]) -> Optional[Dict[str, Any]]:
                 except:
                     # Not JSON? Treat as single item or empty
                     d[k] = [v] if v and k != "items" else []
+        elif k in ("client_info", "remote_command"):
+            if v is None:
+                d[k] = {} if k == "client_info" else None
+            elif isinstance(v, str):
+                try:
+                    parsed = json.loads(v)
+                    d[k] = parsed if isinstance(parsed, dict) else ({} if k == "client_info" else None)
+                except Exception:
+                    d[k] = {} if k == "client_info" else None
             # if already a list/dict (from JSONB), leave it as is
     return d
 
@@ -740,8 +752,43 @@ async def screen_update_sync(id: str, group_id: Optional[str], offset: int, temp
         )
 
 
-async def screen_update_heartbeat(id: str, status: str, last_active: Any) -> None:
-    await _execute("UPDATE screens SET status = $1, last_active = $2 WHERE id = $3", status, last_active, id)
+async def screen_update_heartbeat(
+    id: str,
+    status: str,
+    last_active: Any,
+    client_app: Optional[str] = None,
+    client_info: Optional[Dict[str, Any]] = None,
+) -> None:
+    if client_app is not None or client_info is not None:
+        info_json = json.dumps(client_info) if client_info is not None else None
+        await _execute(
+            """UPDATE screens
+               SET status = $1,
+                   last_active = $2,
+                   client_app = COALESCE($3, client_app),
+                   client_info = COALESCE($4::jsonb, client_info)
+               WHERE id = $5""",
+            status, last_active, client_app, info_json, id,
+        )
+    else:
+        await _execute("UPDATE screens SET status = $1, last_active = $2 WHERE id = $3", status, last_active, id)
+
+
+async def screen_set_remote_command(id: str, command: Optional[Dict[str, Any]]) -> None:
+    cmd_json = json.dumps(command) if command is not None else None
+    await _execute("UPDATE screens SET remote_command = $1::jsonb WHERE id = $2", cmd_json, id)
+
+
+async def screen_clear_remote_command(id: str, expected_cmd_id: Optional[str] = None) -> None:
+    if expected_cmd_id:
+        await _execute(
+            """UPDATE screens
+               SET remote_command = NULL
+               WHERE id = $1 AND remote_command->>'cmd_id' = $2""",
+            id, str(expected_cmd_id),
+        )
+    else:
+        await _execute("UPDATE screens SET remote_command = NULL WHERE id = $1", id)
 
 
 async def screen_delete(id: str) -> bool:

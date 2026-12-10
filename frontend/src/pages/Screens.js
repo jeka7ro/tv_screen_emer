@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useAuth } from '../contexts/AuthContext';
-import { Plus, Edit, Trash2, Tv, ExternalLink, Settings, Link as LinkIcon, QrCode, LayoutGrid, List as ListIcon, Monitor, RotateCw, MapPin, Building2, X } from 'lucide-react';
+import { Plus, Edit, Trash2, Tv, ExternalLink, Settings, Link as LinkIcon, QrCode, LayoutGrid, List as ListIcon, Monitor, RotateCw, MapPin, Building2, X, Radio } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../utils/api';
 import { isTenantPortalMode } from '../utils/tenant';
@@ -16,6 +16,7 @@ import { ViewToggle } from '../components/ViewToggle';
 import { BrandSelector } from '../components/BrandSelector';
 import { ScreenSimulation } from '../components/ScreenSimulation';
 import { useConfirm } from '../hooks/useConfirm';
+import { ScreenRemoteModal, ClientAppBadge } from '../components/ScreenRemoteModal';
 
 // Lightweight thumbnail component — renders a pre-fetched image or video, no API calls
 const ScreenThumbnail = ({ screen, thumbData, thumbLoading }) => {
@@ -80,6 +81,8 @@ export const Screens = () => {
   const [locationFilter, setLocationFilter] = useState('all');
   const [selectedScreens, setSelectedScreens] = useState([]);
   const [showSimulation, setShowSimulation] = useState(false);
+  const [remoteScreen, setRemoteScreen] = useState(null);
+  const canControlRemote = isAdmin() || isSuperAdmin() || user?.role === 'manager';
   const [rotationFilter, setRotationFilter] = useState('all');
   const [viewMode, setViewMode] = useViewMode('view_mode_screens', 'grid');
   const [gridSize, setGridSize] = useState(() => localStorage.getItem('screens_grid_size') || 'sm');
@@ -782,6 +785,18 @@ export const Screens = () => {
                                 >
                                   <Settings className="w-4 h-4" />
                                 </Link>
+                                {canControlRemote && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRemoteScreen(screen)}
+                                    className="p-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800 rounded-full transition-all text-indigo-600 dark:text-indigo-400 shadow-sm hover:shadow"
+                                    title="Telecomandă Live"
+                                    aria-label="Telecomandă Live"
+                                    data-testid={`remote-table-btn-${screen.id}`}
+                                  >
+                                    <Radio className="w-4 h-4" />
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => handleEdit(screen)}
                                   className="p-2 hover:bg-white dark:bg-slate-900 border border-transparent hover:border-slate-200 dark:border-slate-700 rounded-full transition-all text-slate-500 dark:text-slate-400 hover:text-brand-600 shadow-sm hover:shadow"
@@ -856,7 +871,7 @@ export const Screens = () => {
 
                       {/* Info bar: status · location · slug · rotation · resolution */}
                       <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400 mb-2 px-1">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-black uppercase tracking-wider ${screen.status === 'online' ? 'bg-emerald-100 text-emerald-700' : 'bg-brand-100 text-brand-700'}`} style={screen.status === 'online' ? { boxShadow: '0 0 6px 1px rgba(16, 185, 129, 0.3)' } : { boxShadow: '0 0 6px 1px rgba(239, 68, 68, 0.3)' }}>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-black uppercase tracking-wider ${screen.status === 'online' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'}`} style={screen.status === 'online' ? { boxShadow: '0 0 6px 1px rgba(16, 185, 129, 0.3)' } : { boxShadow: '0 0 6px 1px rgba(239, 68, 68, 0.3)' }}>
                           <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-brand-500'}`}></div>
                           {screen.status === 'online' ? 'ONLINE' : 'OFFLINE'}
                         </span>
@@ -874,6 +889,13 @@ export const Screens = () => {
                         <span className="font-medium text-slate-400">{screen.resolution}</span>
                       </div>
 
+                      {/* Telemetry: Client App & Active Slide */}
+                      {(screen.client_app || screen.ws_connected || screen.client_info?.active_slide_title) && (
+                        <div className="mb-2 px-1">
+                          <ClientAppBadge screen={screen} />
+                        </div>
+                      )}
+
                       {/* Action buttons — compact */}
                       <div className="flex gap-1.5 mt-auto">
                         <button
@@ -881,17 +903,29 @@ export const Screens = () => {
                             if (selectedScreens.length === 0) setSelectedScreens([screen.id]);
                             setShowSimulation(true);
                           }}
-                          className="p-2 hover:bg-blue-50 rounded-full text-blue-500 border border-blue-200"
+                          className="p-2 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-full text-blue-500 dark:text-blue-400 border border-blue-200 dark:border-blue-800/70"
                           title="Simulare"
                         >
                           <Monitor className="w-4 h-4" />
                         </button>
+                        {canControlRemote && (
+                          <button
+                            type="button"
+                            onClick={() => setRemoteScreen(screen)}
+                            className="p-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-full text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/70"
+                            title="Telecomandă Live"
+                            aria-label="Telecomandă Live"
+                            data-testid={`remote-grid-btn-${screen.id}`}
+                          >
+                            <Radio className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           onClick={() => handleShowLink(screen)}
-                          className="flex-1 flex items-center justify-center gap-1.5 text-xs bg-brand-600 text-white hover:bg-brand-700 px-3 py-2 rounded-full font-bold shadow-sm"
+                          className="flex-1 flex items-center justify-center gap-1.5 text-xs bg-brand-600 text-white hover:bg-brand-700 px-2.5 py-2 rounded-full font-bold shadow-sm whitespace-nowrap"
                         >
-                          <LinkIcon className="w-3.5 h-3.5" />
-                          Link TV
+                          <LinkIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span>Link TV</span>
                         </button>
                         {isAdmin() && (
                           <button
@@ -1028,6 +1062,14 @@ export const Screens = () => {
           </DialogContent>
         </Dialog>
       )}
+      <ScreenRemoteModal
+        screen={remoteScreen}
+        open={Boolean(remoteScreen)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setRemoteScreen(null);
+        }}
+        onUpdated={loadData}
+      />
       <ConfirmDialog />
     </DashboardLayout >
   );

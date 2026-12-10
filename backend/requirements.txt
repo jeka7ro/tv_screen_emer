@@ -1,6 +1,7 @@
 # Core
 fastapi
 uvicorn
+websockets
 
 # Database and Env
 asyncpg==0.30.0
