@@ -415,15 +415,6 @@ html.dark .brand-logo-aura {
     }
 }
 
-@keyframes loginFloatTile {
-    0%, 100% {
-        transform: translate3d(0, 0, 0) rotate(-3deg);
-    }
-    50% {
-        transform: translate3d(8px, -18px, 0) rotate(2.5deg);
-    }
-}
-
 @keyframes loginBorderSpin {
     0% {
         transform: translate(-50%, -50%) rotate(0deg);
@@ -485,11 +476,6 @@ html.dark .brand-logo-aura {
 
 .login-orb-c {
     animation: loginOrbFloatC 11s ease-in-out infinite;
-    will-change: transform;
-}
-
-.login-float-tile {
-    animation: loginFloatTile 8.5s ease-in-out infinite;
     will-change: transform;
 }
 

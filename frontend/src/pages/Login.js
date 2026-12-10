@@ -164,24 +164,6 @@ export const Login = () => {
         <div className="login-orb-a absolute -top-28 -left-24 w-[34rem] h-[34rem] rounded-full bg-rose-500/35 blur-[92px] mix-blend-screen" />
         <div className="login-orb-b absolute -bottom-28 -right-24 w-[32rem] h-[32rem] rounded-full bg-indigo-500/35 blur-[92px] mix-blend-screen" />
         <div className="login-orb-c absolute top-1/3 left-1/3 w-[24rem] h-[24rem] rounded-full bg-orange-400/20 blur-[88px] mix-blend-screen" />
-
-        {/* Subtle floating Smart Display glass tiles in background depth */}
-        <div
-          className="login-float-tile hidden sm:block absolute top-[14%] left-[8%] w-40 h-24 rounded-2xl border border-white/20 bg-white/10 backdrop-blur-sm shadow-lg"
-          style={{ animationDelay: '-1.5s', animationDuration: '9s' }}
-        />
-        <div
-          className="login-float-tile hidden sm:block absolute bottom-[16%] left-[12%] w-32 h-20 rounded-2xl border border-rose-300/25 bg-rose-400/10 backdrop-blur-sm shadow-lg"
-          style={{ animationDelay: '-4s', animationDuration: '11s' }}
-        />
-        <div
-          className="login-float-tile hidden sm:block absolute top-[18%] right-[9%] w-44 h-28 rounded-2xl border border-white/20 bg-white/10 backdrop-blur-sm shadow-lg"
-          style={{ animationDelay: '-2.5s', animationDuration: '10s' }}
-        />
-        <div
-          className="login-float-tile hidden sm:block absolute bottom-[14%] right-[11%] w-36 h-24 rounded-2xl border border-indigo-300/25 bg-indigo-400/10 backdrop-blur-sm shadow-lg"
-          style={{ animationDelay: '-6s', animationDuration: '12s' }}
-        />
       </div>
 
       <div className="w-full max-w-md relative z-10 login-card-enter">
