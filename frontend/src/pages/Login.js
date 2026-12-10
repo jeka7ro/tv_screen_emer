@@ -152,27 +152,51 @@ export const Login = () => {
       className="min-h-screen w-full flex items-center justify-center p-6 relative overflow-hidden" 
       data-testid="login-page"
     >
-      {/* Background Image & Ambient Depth Layers */}
+      {/* Background Image & Living Aurora Depth Layers */}
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         <div
           className="absolute inset-0 bg-cover bg-center bg-no-repeat login-bg-drift"
           style={{ backgroundImage: 'url("/images/restaurant_kiosk.png")', filter: 'blur(5px)' }}
         />
-        <div className="absolute inset-0 bg-slate-950/50" />
-        <div className="login-orb-a absolute -top-24 -left-24 w-[28rem] h-[28rem] rounded-full bg-rose-500/20 blur-[96px]" />
-        <div className="login-orb-b absolute -bottom-24 -right-24 w-[26rem] h-[26rem] rounded-full bg-indigo-500/20 blur-[96px]" />
+        <div className="absolute inset-0 bg-slate-950/45" />
+
+        {/* Flowing aurora glow clouds */}
+        <div className="login-orb-a absolute -top-28 -left-24 w-[34rem] h-[34rem] rounded-full bg-rose-500/35 blur-[92px] mix-blend-screen" />
+        <div className="login-orb-b absolute -bottom-28 -right-24 w-[32rem] h-[32rem] rounded-full bg-indigo-500/35 blur-[92px] mix-blend-screen" />
+        <div className="login-orb-c absolute top-1/3 left-1/3 w-[24rem] h-[24rem] rounded-full bg-orange-400/20 blur-[88px] mix-blend-screen" />
+
+        {/* Subtle floating Smart Display glass tiles in background depth */}
+        <div
+          className="login-float-tile hidden sm:block absolute top-[14%] left-[8%] w-40 h-24 rounded-2xl border border-white/20 bg-white/10 backdrop-blur-sm shadow-lg"
+          style={{ animationDelay: '-1.5s', animationDuration: '9s' }}
+        />
+        <div
+          className="login-float-tile hidden sm:block absolute bottom-[16%] left-[12%] w-32 h-20 rounded-2xl border border-rose-300/25 bg-rose-400/10 backdrop-blur-sm shadow-lg"
+          style={{ animationDelay: '-4s', animationDuration: '11s' }}
+        />
+        <div
+          className="login-float-tile hidden sm:block absolute top-[18%] right-[9%] w-44 h-28 rounded-2xl border border-white/20 bg-white/10 backdrop-blur-sm shadow-lg"
+          style={{ animationDelay: '-2.5s', animationDuration: '10s' }}
+        />
+        <div
+          className="login-float-tile hidden sm:block absolute bottom-[14%] right-[11%] w-36 h-24 rounded-2xl border border-indigo-300/25 bg-indigo-400/10 backdrop-blur-sm shadow-lg"
+          style={{ animationDelay: '-6s', animationDuration: '12s' }}
+        />
       </div>
 
       <div className="w-full max-w-md relative z-10 login-card-enter">
-        <div className="relative overflow-hidden bg-white/95 backdrop-blur-3xl border border-white/75 rounded-[2.5rem] p-8 shadow-[0_32px_72px_rgba(0,0,0,0.28)] transition-shadow duration-700 hover:shadow-[0_36px_84px_rgba(0,0,0,0.34)]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-90"
-          />
-          <div
-            className="flex flex-col justify-center items-center pt-2 mb-8 login-field-reveal"
-            style={{ animationDelay: '60ms' }}
-          >
+        {/* Animated specular rim border around frosted window */}
+        <div className="relative overflow-hidden rounded-[2.6rem] p-[1.5px] shadow-[0_32px_90px_rgba(0,0,0,0.42)] transition-shadow duration-700 hover:shadow-[0_38px_100px_rgba(0,0,0,0.52)]">
+          <div aria-hidden="true" className="login-border-orbit pointer-events-none" />
+          <div className="relative overflow-hidden bg-white/95 backdrop-blur-3xl rounded-[2.5rem] p-8">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95"
+            />
+            <div
+              className="flex flex-col justify-center items-center pt-2 mb-8 login-field-reveal"
+              style={{ animationDelay: '60ms' }}
+            >
             {tenantOrg && tenantOrg.id !== 'default_sushimaster' ? (
               <>
                 <div className="brand-logo-wrap w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 font-bold text-2xl shadow-sm mb-3">
@@ -383,6 +407,7 @@ export const Login = () => {
               </button>
             )}
           </div>
+        </div>
         </div>
       </div>
     </div>

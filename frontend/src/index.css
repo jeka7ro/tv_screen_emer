@@ -233,7 +233,7 @@ html.dark[data-theme="purple"] .dark\:border-slate-800 {
 @keyframes brandLogoEnter {
     0% {
         opacity: 0;
-        transform: translate3d(0, 6px, 0) scale(0.93);
+        transform: translate3d(0, 8px, 0) scale(0.9);
     }
     100% {
         opacity: 1;
@@ -241,179 +241,284 @@ html.dark[data-theme="purple"] .dark\:border-slate-800 {
     }
 }
 
-@keyframes brandLogoFloat {
+@keyframes brandTvRock {
     0%, 100% {
-        transform: translate3d(0, 0, 0);
+        transform: perspective(420px) rotateY(-9deg) rotateX(4deg) translate3d(0, 0, 0);
     }
     50% {
-        transform: translate3d(0, -2.5px, 0);
+        transform: perspective(420px) rotateY(10deg) rotateX(-4deg) translate3d(0, -3px, 0);
+    }
+}
+
+@keyframes brandArrowLaunch {
+    0%, 100% {
+        transform: translate3d(-4%, 5%, 0) scale(0.90);
+        filter: drop-shadow(0 0 0 rgba(232, 74, 61, 0));
+    }
+    45% {
+        transform: translate3d(7%, -8%, 0) scale(1.11);
+        filter: drop-shadow(0 3px 10px rgba(232, 74, 61, 0.72));
+    }
+    62% {
+        transform: translate3d(4%, -5%, 0) scale(1.06);
+        filter: drop-shadow(0 2px 6px rgba(232, 74, 61, 0.5));
+    }
+}
+
+@keyframes brandSignalWave {
+    0% {
+        opacity: 0.68;
+        transform: scale(0.68);
+    }
+    75%, 100% {
+        opacity: 0;
+        transform: scale(1.42);
     }
 }
 
 @keyframes brandAuraPulse {
     0%, 100% {
-        opacity: 0.42;
-        transform: scale(0.92);
+        opacity: 0.48;
+        transform: scale(0.88);
     }
     50% {
-        opacity: 0.82;
-        transform: scale(1.08);
+        opacity: 0.95;
+        transform: scale(1.15);
     }
 }
 
 @keyframes logoSheenSweep {
     0% {
-        transform: translate3d(-160%, 0, 0) skewX(-20deg);
+        transform: translate3d(-150%, 0, 0) skewX(-20deg);
         opacity: 0;
     }
-    7% {
+    10% {
+        opacity: 1;
+    }
+    42% {
+        transform: translate3d(340%, 0, 0) skewX(-20deg);
         opacity: 0.95;
     }
-    24% {
-        transform: translate3d(340%, 0, 0) skewX(-20deg);
-        opacity: 0.85;
-    }
-    29%, 100% {
+    48%, 100% {
         transform: translate3d(340%, 0, 0) skewX(-20deg);
         opacity: 0;
     }
 }
 
 .brand-logo-wrap {
-    animation: brandLogoFloat 5.6s ease-in-out infinite;
+    animation: brandLogoEnter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
 }
 
-.brand-logo-login {
-    animation-duration: 5.2s;
+.group\/logo:hover .brand-logo-wrap {
+    transform: translate3d(0, -1px, 0) scale(1.05);
+}
+
+.group\/logo:active .brand-logo-wrap {
+    transform: scale(0.96);
+}
+
+.brand-tv-frame {
+    animation: brandTvRock 3.8s ease-in-out infinite;
+    transform-style: preserve-3d;
+    will-change: transform;
+}
+
+.brand-tv-arrow {
+    animation: brandArrowLaunch 2.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    will-change: transform, filter;
+}
+
+.brand-signal-ring {
+    border: 1.5px solid rgba(232, 74, 61, 0.36);
+    box-shadow: 0 0 12px rgba(232, 74, 61, 0.24);
+    filter: blur(0.6px);
+    animation: brandSignalWave 2.8s ease-out infinite;
+    will-change: transform, opacity;
+}
+
+.brand-signal-ring-delay {
+    animation-delay: 1.4s;
 }
 
 .brand-logo-aura {
-    background: radial-gradient(circle, rgba(232, 74, 61, 0.24) 0%, rgba(232, 74, 61, 0.08) 52%, transparent 74%);
-    filter: blur(11px);
-    animation: brandAuraPulse 5.6s ease-in-out infinite;
-    transition: opacity 0.45s ease, filter 0.45s ease;
+    background: radial-gradient(circle, rgba(232, 74, 61, 0.34) 0%, rgba(251, 146, 60, 0.14) 50%, transparent 76%);
+    filter: blur(10px);
+    animation: brandAuraPulse 2.8s ease-in-out infinite;
 }
 
 html.dark .brand-logo-aura {
-    background: radial-gradient(circle, rgba(248, 113, 113, 0.32) 0%, rgba(99, 102, 241, 0.14) 55%, transparent 76%);
+    background: radial-gradient(circle, rgba(248, 113, 113, 0.45) 0%, rgba(99, 102, 241, 0.18) 54%, transparent 76%);
 }
 
-.group\/logo:hover .brand-logo-aura {
-    opacity: 1;
-    filter: blur(13px);
-}
-
-.brand-logo-surface {
-    animation: brandLogoEnter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.45s ease;
-    will-change: transform;
-}
-
-.group\/logo:hover .brand-logo-surface {
-    transform: translate3d(0, -1px, 0) scale(1.04);
-    filter: drop-shadow(0 6px 14px rgba(232, 74, 61, 0.16));
-}
-
-.group\/logo:active .brand-logo-surface {
-    transform: translate3d(0, 0, 0) scale(0.97);
-}
-
-.brand-logo-sheen::after {
+.brand-wordmark-sheen::after {
     content: '';
     position: absolute;
     top: -35%;
     bottom: -35%;
     left: 0;
-    width: 44%;
+    width: 46%;
     background: linear-gradient(
         105deg,
         transparent 0%,
-        rgba(255, 255, 255, 0.15) 32%,
-        rgba(255, 255, 255, 0.68) 50%,
-        rgba(255, 255, 255, 0.15) 68%,
+        rgba(244, 63, 94, 0.85) 35%,
+        rgba(255, 255, 255, 0.96) 52%,
+        rgba(251, 146, 60, 0.72) 68%,
         transparent 100%
     );
-    animation: logoSheenSweep 6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+    animation: logoSheenSweep 3.4s cubic-bezier(0.25, 1, 0.5, 1) infinite;
     will-change: transform, opacity;
 }
 
-.brand-logo-login .brand-logo-sheen::after {
-    animation-duration: 5.4s;
+.brand-logo-login .brand-wordmark-sheen::after {
+    animation-duration: 3s;
 }
 
-/* Login ambient backdrop & smooth entrance */
+/* Login ambient backdrop & smooth living window */
 @keyframes loginBgDrift {
     0% {
         transform: scale(1.04) translate3d(0, 0, 0);
     }
     100% {
-        transform: scale(1.1) translate3d(-0.8%, -0.5%, 0);
+        transform: scale(1.14) translate3d(-2%, -1.2%, 0);
     }
 }
 
 @keyframes loginOrbFloatA {
     0% {
-        transform: translate3d(-4%, -3%, 0) scale(1);
+        transform: translate3d(-12%, -8%, 0) scale(0.95);
     }
     100% {
-        transform: translate3d(5%, 4%, 0) scale(1.12);
+        transform: translate3d(16%, 12%, 0) scale(1.18);
     }
 }
 
 @keyframes loginOrbFloatB {
     0% {
-        transform: translate3d(4%, 3%, 0) scale(1.05);
+        transform: translate3d(12%, 10%, 0) scale(1.12);
     }
     100% {
-        transform: translate3d(-5%, -4%, 0) scale(0.95);
+        transform: translate3d(-16%, -12%, 0) scale(0.92);
+    }
+}
+
+@keyframes loginOrbFloatC {
+    0% {
+        transform: translate3d(-8%, 8%, 0) scale(0.96);
+    }
+    50% {
+        transform: translate3d(10%, -10%, 0) scale(1.14);
+    }
+    100% {
+        transform: translate3d(-8%, 8%, 0) scale(0.96);
+    }
+}
+
+@keyframes loginFloatTile {
+    0%, 100% {
+        transform: translate3d(0, 0, 0) rotate(-3deg);
+    }
+    50% {
+        transform: translate3d(8px, -18px, 0) rotate(2.5deg);
+    }
+}
+
+@keyframes loginBorderSpin {
+    0% {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+    100% {
+        transform: translate(-50%, -50%) rotate(360deg);
     }
 }
 
 @keyframes loginCardEnter {
     0% {
         opacity: 0;
-        transform: translate3d(0, 20px, 0) scale(0.972);
+        filter: blur(8px);
+        transform: perspective(900px) rotateX(6deg) translate3d(0, 26px, 0) scale(0.94);
     }
     100% {
         opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
+        filter: blur(0px);
+        transform: perspective(900px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
     }
 }
 
 @keyframes loginFieldReveal {
     0% {
         opacity: 0;
-        transform: translate3d(0, 10px, 0);
+        filter: blur(4px);
+        transform: translate3d(0, 12px, 0);
     }
     100% {
         opacity: 1;
+        filter: blur(0px);
         transform: translate3d(0, 0, 0);
     }
 }
 
+@keyframes loginBtnAutoSheen {
+    0% {
+        transform: translate3d(-160%, 0, 0) skewX(-20deg);
+    }
+    34%, 100% {
+        transform: translate3d(330%, 0, 0) skewX(-20deg);
+    }
+}
+
 .login-bg-drift {
-    animation: loginBgDrift 24s ease-in-out infinite alternate;
+    animation: loginBgDrift 14s ease-in-out infinite alternate;
     will-change: transform;
 }
 
 .login-orb-a {
-    animation: loginOrbFloatA 16s ease-in-out infinite alternate;
+    animation: loginOrbFloatA 10s ease-in-out infinite alternate;
     will-change: transform;
 }
 
 .login-orb-b {
-    animation: loginOrbFloatB 20s ease-in-out infinite alternate;
+    animation: loginOrbFloatB 12s ease-in-out infinite alternate;
+    will-change: transform;
+}
+
+.login-orb-c {
+    animation: loginOrbFloatC 11s ease-in-out infinite;
+    will-change: transform;
+}
+
+.login-float-tile {
+    animation: loginFloatTile 8.5s ease-in-out infinite;
+    will-change: transform;
+}
+
+.login-border-orbit {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 180%;
+    height: 180%;
+    background: conic-gradient(
+        from 0deg,
+        rgba(255, 255, 255, 0.28) 0deg,
+        rgba(244, 63, 94, 0.9) 55deg,
+        rgba(255, 255, 255, 0.95) 95deg,
+        rgba(99, 102, 241, 0.85) 140deg,
+        rgba(255, 255, 255, 0.28) 210deg,
+        rgba(255, 255, 255, 0.28) 360deg
+    );
+    animation: loginBorderSpin 6.5s linear infinite;
     will-change: transform;
 }
 
 .login-card-enter {
-    animation: loginCardEnter 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
+    animation: loginCardEnter 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform, opacity, filter;
 }
 
 .login-field-reveal {
-    animation: loginFieldReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: loginFieldReveal 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .login-submit-btn {
@@ -428,22 +533,14 @@ html.dark .brand-logo-aura {
     top: 0;
     bottom: 0;
     left: 0;
-    width: 45%;
-    background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.16) 50%, transparent 100%);
-    transform: translate3d(-150%, 0, 0) skewX(-20deg);
-    transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    width: 42%;
+    background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.26) 50%, transparent 100%);
+    animation: loginBtnAutoSheen 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     pointer-events: none;
 }
 
-.login-submit-btn:not(:disabled):hover::after {
-    transform: translate3d(320%, 0, 0) skewX(-20deg);
-}
-
 @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+    html {
         scroll-behavior: auto !important;
     }
 }
