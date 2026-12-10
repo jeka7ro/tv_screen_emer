@@ -573,6 +573,25 @@ export const LivePreviewDashboard = () => {
                                                                 }}
                                                             />
                                                             <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors z-10"></div>
+                                                            {screen.client_app && (
+                                                                <div className="absolute top-1.5 left-1.5 z-20">
+                                                                    <ClientAppBadge screen={screen} compact showSlide={false} />
+                                                                </div>
+                                                            )}
+                                                            {canControlRemote && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setRemoteScreen(screen);
+                                                                    }}
+                                                                    className="absolute top-1.5 right-1.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-600/90 hover:bg-indigo-600 text-white shadow-sm opacity-90 group-hover:opacity-100 transition-opacity"
+                                                                    title="Telecomandă Live"
+                                                                >
+                                                                    <RemoteIcon className="w-2.5 h-2.5" />
+                                                                    <span>Telecomandă</span>
+                                                                </button>
+                                                            )}
                                                             <div className="absolute bottom-1 left-1 z-20 opacity-60 group-hover:opacity-100 transition-opacity">
                                                                 <span className="text-[9px] font-bold text-white px-1 bg-black/60 rounded">
                                                                     {screen.name}
@@ -645,11 +664,9 @@ export const LivePreviewDashboard = () => {
                                                 </button>
                                             )}
                                         </div>
-                                        {(screen.client_app || screen.ws_connected || screen.client_info?.active_slide_title) && (
-                                            <div className="mb-2">
-                                                <ClientAppBadge screen={screen} />
-                                            </div>
-                                        )}
+                                        <div className="mb-2">
+                                            <ClientAppBadge screen={screen} showFallback />
+                                        </div>
                                         <div className="space-y-1.5 text-sm">
                                             <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
                                                 <MapPin className="w-3.5 h-3.5" />

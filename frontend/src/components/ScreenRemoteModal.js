@@ -52,13 +52,35 @@ export const formatClientAppShort = (app) => {
   return app;
 };
 
-export const ClientAppBadge = ({ screen, compact = false, showSlide = true }) => {
+export const ClientAppBadge = ({ screen, compact = false, showSlide = true, showFallback = false }) => {
   if (!screen) return null;
   const info = screen.client_info || {};
   const appLabel = formatClientAppShort(screen.client_app);
   const hasTelemetry = Boolean(appLabel || screen.ws_connected || info.active_slide_title);
+  const isBrasovSlug = /^smbv/i.test(screen.slug || '');
 
-  if (!hasTelemetry) return null;
+  if (!hasTelemetry) {
+    if (!showFallback) return null;
+    return (
+      <div className={`flex items-center flex-wrap gap-1.5 min-w-0 ${compact ? '' : 'w-full'}`}>
+        <span
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-tight border ${
+            isBrasovSlug
+              ? 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/70'
+              : 'bg-slate-100 text-slate-600 border-slate-200/80 dark:bg-slate-800/80 dark:text-slate-400 dark:border-slate-700/70'
+          }`}
+          title={
+            isBrasovSlug
+              ? 'TV-ul rulează versiunea anterioară; va raporta Media Station X / WebSocket după reîncărcare pe TV'
+              : 'Player standard (telemetria v2 / MSX este activă pe playerul nou)'
+          }
+        >
+          <Monitor className="w-3 h-3 shrink-0" />
+          <span className="truncate">{isBrasovSlug ? 'Așteaptă refresh TV/MSX' : 'Player clasic'}</span>
+        </span>
+      </div>
+    );
+  }
 
   const isMsx = /media station x/i.test(appLabel || '') || Boolean(info.msx_mode);
   const slideIdx = Number.isInteger(info.active_slide_index) ? info.active_slide_index : null;

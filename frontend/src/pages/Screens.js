@@ -695,6 +695,7 @@ export const Screens = () => {
                       />
                     </th>
                     <th className="px-6 py-4">Status</th>
+                    <th className="px-6 py-4">Client TV</th>
                     <th className="px-6 py-4">Brand / Nume</th>
                     <th className="px-6 py-4">Oraș / Locație</th>
                     <th className="px-6 py-4">Creat de / Data</th>
@@ -720,6 +721,9 @@ export const Screens = () => {
                             <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-brand-500'}`}></div>
                             {screen.status === 'online' ? 'ONLINE' : 'OFFLINE'}
                           </span>
+                        </td>
+                        <td className="px-6 py-4">
+                          <ClientAppBadge screen={screen} compact showFallback />
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex flex-col">
@@ -789,12 +793,13 @@ export const Screens = () => {
                                   <button
                                     type="button"
                                     onClick={() => setRemoteScreen(screen)}
-                                    className="p-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800 rounded-full transition-all text-indigo-600 dark:text-indigo-400 shadow-sm hover:shadow"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all whitespace-nowrap"
                                     title="Telecomandă Live"
                                     aria-label="Telecomandă Live"
                                     data-testid={`remote-table-btn-${screen.id}`}
                                   >
-                                    <Radio className="w-4 h-4" />
+                                    <Radio className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Telecomandă</span>
                                   </button>
                                 )}
                                 <button
@@ -852,14 +857,28 @@ export const Screens = () => {
                           )}
                           <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate" title={screen.name}>{screen.name}</h3>
                         </div>
-                        <div className="flex gap-1 shrink-0">
+                        <div className="flex gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (selectedScreens.length === 0) setSelectedScreens([screen.id]);
+                              setShowSimulation(true);
+                            }}
+                            className="p-1 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-full text-slate-400 hover:text-blue-500"
+                            title="Simulare"
+                          >
+                            <Monitor className="w-3.5 h-3.5" />
+                          </button>
                           {isAdmin() && (
                             <>
-                              <Link to={`/screens/${screen.id}/design`} className="p-1.5 hover:bg-white/80 dark:bg-slate-900/80 rounded-full text-slate-400 hover:text-brand-600" title="Configurează">
+                              <Link to={`/screens/${screen.id}/design`} className="p-1 hover:bg-white/80 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-brand-600" title="Configurează">
                                 <Settings className="w-3.5 h-3.5" />
                               </Link>
-                              <button onClick={() => handleEdit(screen)} className="p-1.5 hover:bg-white/80 dark:bg-slate-900/80 rounded-full text-slate-400 hover:text-brand-600" title="Editează">
+                              <button onClick={() => handleEdit(screen)} className="p-1 hover:bg-white/80 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-brand-600" title="Editează">
                                 <Edit className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => handleDelete(screen.id)} className="p-1 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-full text-slate-400 hover:text-rose-500" title="Șterge">
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </>
                           )}
@@ -890,52 +909,32 @@ export const Screens = () => {
                       </div>
 
                       {/* Telemetry: Client App & Active Slide */}
-                      {(screen.client_app || screen.ws_connected || screen.client_info?.active_slide_title) && (
-                        <div className="mb-2 px-1">
-                          <ClientAppBadge screen={screen} />
-                        </div>
-                      )}
+                      <div className="mb-2 px-1">
+                        <ClientAppBadge screen={screen} showFallback />
+                      </div>
 
-                      {/* Action buttons — compact */}
+                      {/* Action buttons — crisp labeled pills */}
                       <div className="flex gap-1.5 mt-auto">
-                        <button
-                          onClick={() => {
-                            if (selectedScreens.length === 0) setSelectedScreens([screen.id]);
-                            setShowSimulation(true);
-                          }}
-                          className="p-2 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-full text-blue-500 dark:text-blue-400 border border-blue-200 dark:border-blue-800/70"
-                          title="Simulare"
-                        >
-                          <Monitor className="w-4 h-4" />
-                        </button>
                         {canControlRemote && (
                           <button
                             type="button"
                             onClick={() => setRemoteScreen(screen)}
-                            className="p-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-full text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/70"
-                            title="Telecomandă Live"
-                            aria-label="Telecomandă Live"
+                            className="flex-1 flex items-center justify-center gap-1 text-[11px] bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-2 rounded-full font-bold shadow-sm whitespace-nowrap transition-colors"
+                            title="Deschide Telecomandă Live"
+                            aria-label="Telecomandă"
                             data-testid={`remote-grid-btn-${screen.id}`}
                           >
-                            <Radio className="w-4 h-4" />
+                            <Radio className="w-3.5 h-3.5 shrink-0" />
+                            <span>Telecomandă</span>
                           </button>
                         )}
                         <button
                           onClick={() => handleShowLink(screen)}
-                          className="flex-1 flex items-center justify-center gap-1.5 text-xs bg-brand-600 text-white hover:bg-brand-700 px-2.5 py-2 rounded-full font-bold shadow-sm whitespace-nowrap"
+                          className="flex-1 flex items-center justify-center gap-1 text-[11px] bg-brand-600 text-white hover:bg-brand-700 px-2 py-2 rounded-full font-bold shadow-sm whitespace-nowrap transition-colors"
                         >
                           <LinkIcon className="w-3.5 h-3.5 shrink-0" />
                           <span>Link TV</span>
                         </button>
-                        {isAdmin() && (
-                          <button
-                            onClick={() => handleDelete(screen.id)}
-                            className="p-2 hover:bg-rose-50 rounded-full text-slate-300 hover:text-rose-600"
-                            title="Șterge"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
                       </div>
                     </div>
                   ))}
@@ -988,6 +987,37 @@ export const Screens = () => {
                 </div>
                 <p className="text-sm text-brand-700 mt-3 text-center font-medium">
                   Scrie acest link pe TV
+                </p>
+              </div>
+
+              {/* Media Station X Direct Start Parameter */}
+              <div className="rounded-2xl p-4 bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/70 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-sm font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-2">
+                    <Tv className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    Media Station X (Smart TV LG / Samsung / Android)
+                  </Label>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/70 dark:text-indigo-300">
+                    Recomandat MSX
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={`https://smr.onl/msx/${selectedScreenForLink.slug}`}
+                    readOnly
+                    onClick={(e) => e.target.select()}
+                    className="font-mono text-xs sm:text-sm bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded-xl"
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => copyToClipboard(`https://smr.onl/msx/${selectedScreenForLink.slug}`)}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-full px-4 shrink-0"
+                  >
+                    Copiază MSX
+                  </Button>
+                </div>
+                <p className="text-xs text-indigo-700/90 dark:text-indigo-300/90">
+                  În aplicația Media Station X pe TV: <strong>Settings → Start Parameter → Setup</strong> și introdu URL-ul de mai sus.
                 </p>
               </div>
 
