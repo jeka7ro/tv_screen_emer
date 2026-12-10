@@ -5,6 +5,7 @@ import { Monitor, UserPlus, Lock, Mail, User, KeyRound, Shield, Eye, EyeOff, Bui
 import { toast } from 'sonner';
 import api from '../utils/api';
 import { getTenantSubdomain } from '../utils/tenant';
+import { AnimatedBrandLogo } from '../components/AnimatedBrandLogo';
 
 export const Login = () => {
   const [searchParams] = useSearchParams();
@@ -136,10 +137,11 @@ export const Login = () => {
 
   if (checkingInvite) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="glass-card p-8 text-center">
+      <div className="min-h-screen flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="fixed inset-0 z-0 bg-slate-950/85" />
+        <div className="relative z-10 glass-card p-8 text-center login-card-enter">
           <div className="spinner w-8 h-8 mx-auto mb-4"></div>
-          <p className="text-slate-600 dark:text-slate-400">Se verifică invitația...</p>
+          <p className="text-slate-600 dark:text-slate-300">Se verifică invitația...</p>
         </div>
       </div>
     );
@@ -150,20 +152,30 @@ export const Login = () => {
       className="min-h-screen w-full flex items-center justify-center p-6 relative overflow-hidden" 
       data-testid="login-page"
     >
-      {/* Background Image Layer */}
-      <div 
-        className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: 'url("/images/restaurant_kiosk.png")', filter: 'blur(4px)', transform: 'scale(1.05)' }}
-      >
+      {/* Background Image & Ambient Depth Layers */}
+      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
+        <div
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat login-bg-drift"
+          style={{ backgroundImage: 'url("/images/restaurant_kiosk.png")', filter: 'blur(5px)' }}
+        />
+        <div className="absolute inset-0 bg-slate-950/50" />
+        <div className="login-orb-a absolute -top-24 -left-24 w-[28rem] h-[28rem] rounded-full bg-rose-500/20 blur-[96px]" />
+        <div className="login-orb-b absolute -bottom-24 -right-24 w-[26rem] h-[26rem] rounded-full bg-indigo-500/20 blur-[96px]" />
       </div>
-      <div className="fixed inset-0 z-0 bg-black/50"></div>
 
-      <div className="w-full max-w-md relative z-10 transition-transform hover:scale-[1.01] duration-500">
-        <div className="bg-white/95 backdrop-blur-3xl border border-white/60 rounded-[2.5rem] p-8 shadow-2xl" style={{ boxShadow: '0 30px 60px rgba(0,0,0,0.12)' }}>
-          <div className="flex flex-col justify-center items-center pt-2 mb-8">
+      <div className="w-full max-w-md relative z-10 login-card-enter">
+        <div className="relative overflow-hidden bg-white/95 backdrop-blur-3xl border border-white/75 rounded-[2.5rem] p-8 shadow-[0_32px_72px_rgba(0,0,0,0.28)] transition-shadow duration-700 hover:shadow-[0_36px_84px_rgba(0,0,0,0.34)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-90"
+          />
+          <div
+            className="flex flex-col justify-center items-center pt-2 mb-8 login-field-reveal"
+            style={{ animationDelay: '60ms' }}
+          >
             {tenantOrg && tenantOrg.id !== 'default_sushimaster' ? (
               <>
-                <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 font-bold text-2xl shadow-sm mb-3">
+                <div className="brand-logo-wrap w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 font-bold text-2xl shadow-sm mb-3">
                   {tenantOrg.name.slice(0, 2).toUpperCase()}
                 </div>
                 <h2 className="text-2xl font-black text-slate-800 tracking-tight">
@@ -174,17 +186,13 @@ export const Login = () => {
                 </span>
               </>
             ) : (
-              <img
-                src="/logo_smart_display.png"
-                alt="Logo"
-                className="h-16 object-contain"
-              />
+              <AnimatedBrandLogo variant="login" forceLight />
             )}
           </div>
 
           {/* Show badge for first user registration */}
           {!isLogin && isOpenRegistration && (
-            <div className="mb-6 p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2">
+            <div className="mb-6 p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2 animate-in">
               <Shield className="w-5 h-5 text-amber-600" />
               <span className="text-sm text-amber-700">
                 Primul cont va fi <strong>Super Admin</strong>
@@ -194,7 +202,7 @@ export const Login = () => {
 
           {/* Show invite badge */}
           {!isLogin && inviteValid && (
-            <div className="mb-6 p-3 bg-green-50 border border-green-200 rounded-2xl flex items-center gap-2">
+            <div className="mb-6 p-3 bg-green-50 border border-green-200 rounded-2xl flex items-center gap-2 animate-in">
               <KeyRound className="w-5 h-5 text-green-600" />
               <span className="text-sm text-green-700">
                 Invitație validă - puteți crea contul
@@ -204,7 +212,7 @@ export const Login = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
-              <div>
+              <div className="animate-in">
                 <label className="block text-sm font-medium text-slate-700 mb-2">
                   <User className="w-4 h-4 inline mr-1" />
                   Nume complet
@@ -213,7 +221,7 @@ export const Login = () => {
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full bg-slate-50 text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] outline-none transition-all"
+                  className="w-full bg-slate-50/85 focus:bg-white text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] focus:shadow-sm outline-none transition-all duration-300"
                   placeholder="Ionescu Adrian"
                   required={!isLogin}
                   data-testid="fullname-input"
@@ -221,7 +229,7 @@ export const Login = () => {
               </div>
             )}
 
-            <div>
+            <div className="login-field-reveal" style={{ animationDelay: '120ms' }}>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 <Mail className="w-4 h-4 inline mr-1" />
                 Email
@@ -230,14 +238,14 @@ export const Login = () => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-slate-50 text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] outline-none transition-all"
+                className="w-full bg-slate-50/85 focus:bg-white text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] focus:shadow-sm outline-none transition-all duration-300"
                 placeholder={tenantOrg && tenantOrg.id !== 'default_sushimaster' ? `utilizator@${tenantOrg.id}.ro` : "admin@sushimaster.ro"}
                 required
                 data-testid="email-input"
               />
             </div>
 
-            <div>
+            <div className="login-field-reveal" style={{ animationDelay: '170ms' }}>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 <Lock className="w-4 h-4 inline mr-1" />
                 Parolă
@@ -247,7 +255,7 @@ export const Login = () => {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-slate-50 text-slate-900 rounded-2xl px-4 py-3 pr-12 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] outline-none transition-all"
+                  className="w-full bg-slate-50/85 focus:bg-white text-slate-900 rounded-2xl px-4 py-3 pr-12 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] focus:shadow-sm outline-none transition-all duration-300"
                   placeholder="••••••••"
                   required
                   data-testid="password-input"
@@ -265,7 +273,7 @@ export const Login = () => {
             </div>
 
             {isLogin && (
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between login-field-reveal" style={{ animationDelay: '220ms' }}>
                 <label className="flex items-center gap-2 cursor-pointer group">
                   <div className="relative flex items-center">
                     <input
@@ -274,7 +282,7 @@ export const Login = () => {
                       onChange={(e) => setRememberMe(e.target.checked)}
                       className="sr-only"
                     />
-                    <div className={`w-5 h-5 rounded border-2 transition-all ${rememberMe ? 'bg-[#1e293b] border-[#1e293b]' : 'bg-white border-slate-300 group-hover:border-[#1e293b]'}`}>
+                    <div className={`w-5 h-5 rounded border-2 transition-all duration-200 ${rememberMe ? 'bg-[#1e293b] border-[#1e293b] scale-100' : 'bg-white border-slate-300 group-hover:border-[#1e293b]'}`}>
                       {rememberMe && (
                         <svg className="w-full h-full text-white p-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -289,7 +297,7 @@ export const Login = () => {
                 
                 <Link
                   to="/forgot-password"
-                  className="text-sm text-slate-600 hover:text-slate-900 font-semibold"
+                  className="text-sm text-slate-600 hover:text-slate-900 font-semibold transition-colors"
                 >
                   Ai uitat parola?
                 </Link>
@@ -298,7 +306,7 @@ export const Login = () => {
 
             {/* Invitation code field - only shown when registering and not first user */}
             {!isLogin && !isOpenRegistration && !inviteCode && (
-              <div>
+              <div className="animate-in">
                 <label className="block text-sm font-medium text-slate-700 mb-2">
                   <KeyRound className="w-4 h-4 inline mr-1" />
                   Cod de invitație
@@ -307,7 +315,7 @@ export const Login = () => {
                   type="text"
                   value={invitationCode}
                   onChange={(e) => setInvitationCode(e.target.value)}
-                  className="w-full bg-slate-50 text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] outline-none transition-all"
+                  className="w-full bg-slate-50/85 focus:bg-white text-slate-900 rounded-2xl px-4 py-3 border border-slate-200 focus:border-[#1e293b] focus:ring-1 focus:ring-[#1e293b] focus:shadow-sm outline-none transition-all duration-300"
                   placeholder="Introduceți codul primit"
                   required
                   data-testid="invitation-code-input"
@@ -319,42 +327,44 @@ export const Login = () => {
             )}
 
             {loginError && (
-              <div className="p-3 bg-brand-50 border border-brand-200 rounded-2xl text-sm text-brand-700 flex items-center gap-2">
+              <div className="p-3 bg-brand-50 border border-brand-200 rounded-2xl text-sm text-brand-700 flex items-center gap-2 animate-in">
                 <Lock className="w-4 h-4 text-brand-500 flex-shrink-0" />
                 {loginError}
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading || (!isLogin && !canRegister)}
-              className="w-full bg-[#1e293b] hover:bg-[#0f172a] text-white font-bold py-4 rounded-full shadow-lg shadow-slate-800/20 transition-all flex items-center justify-center gap-2 mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
-              data-testid="submit-button"
-            >
-              {loading ? (
-                <div className="flex items-center justify-center gap-2">
-                  <div className="spinner w-5 h-5 border-white"></div>
-                  Se procesează...
-                </div>
-              ) : (
-                <span className="flex items-center justify-center gap-2">
-                  {isLogin ? (
-                    <>
-                      <Lock className="w-4 h-4" />
-                      Autentificare
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="w-4 h-4" />
-                      Creare cont
-                    </>
-                  )}
-                </span>
-              )}
-            </button>
+            <div className="login-field-reveal" style={{ animationDelay: '270ms' }}>
+              <button
+                type="submit"
+                disabled={loading || (!isLogin && !canRegister)}
+                className="login-submit-btn w-full bg-[#1e293b] hover:bg-[#0f172a] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] text-white font-bold py-4 rounded-full shadow-lg shadow-slate-900/25 hover:shadow-xl hover:shadow-slate-900/30 transition-all duration-300 flex items-center justify-center gap-2 mt-6 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                data-testid="submit-button"
+              >
+                {loading ? (
+                  <div className="flex items-center justify-center gap-2">
+                    <div className="spinner w-5 h-5 border-white"></div>
+                    Se procesează...
+                  </div>
+                ) : (
+                  <span className="flex items-center justify-center gap-2">
+                    {isLogin ? (
+                      <>
+                        <Lock className="w-4 h-4" />
+                        Autentificare
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="w-4 h-4" />
+                        Creare cont
+                      </>
+                    )}
+                  </span>
+                )}
+              </button>
+            </div>
           </form>
 
-          <div className="mt-8 text-center">
+          <div className="mt-8 text-center login-field-reveal" style={{ animationDelay: '320ms' }}>
             {isLogin ? (
               <button
                 onClick={() => setIsLogin(false)}

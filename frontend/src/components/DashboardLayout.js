@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { OrgLogo } from './OrgLogo';
+import { AnimatedBrandLogo } from './AnimatedBrandLogo';
 import {
   Monitor,
   MapPin,
@@ -181,34 +182,15 @@ export const DashboardLayout = ({ children }) => {
         data-testid="sidebar"
       >
         <div className="px-3 border-b border-slate-200/80 dark:border-slate-700/80 bg-white/90 dark:bg-slate-900/90 relative flex items-center justify-between lg:justify-center h-[72px] shrink-0">
-          <Link to="/dashboard" className="flex items-center justify-center overflow-hidden flex-1 min-w-0 px-2">
-            {isSidebarCollapsed ? (
-              <>
-                <img
-                  src="/favicon.png?v=2"
-                  alt="GetApp Smart Displays"
-                  className="w-10 h-10 object-contain dark:hidden"
-                />
-                <img
-                  src="/favicon_dark.png?v=1"
-                  alt="GetApp Smart Displays"
-                  className="w-10 h-10 object-contain hidden dark:block"
-                />
-              </>
-            ) : (
-              <>
-                <img
-                  src="/logo_smart_display.png?v=2"
-                  alt="GetApp Smart Displays"
-                  className="h-9 sm:h-10 object-contain max-w-full dark:hidden"
-                />
-                <img
-                  src="/logo_smart_display_dark.png?v=1"
-                  alt="GetApp Smart Displays"
-                  className="h-9 sm:h-10 object-contain max-w-full hidden dark:block"
-                />
-              </>
-            )}
+          <Link
+            to="/dashboard"
+            className="group/logo flex items-center justify-center overflow-visible flex-1 min-w-0 px-2 py-1"
+            aria-label="GetApp Smart Displays Dashboard"
+          >
+            <AnimatedBrandLogo
+              key={isSidebarCollapsed ? 'icon' : 'full'}
+              variant={isSidebarCollapsed ? 'icon' : 'full'}
+            />
           </Link>
           <button
             type="button"
