@@ -16,7 +16,7 @@ import { ViewToggle } from '../components/ViewToggle';
 import { BrandSelector } from '../components/BrandSelector';
 import { ScreenSimulation } from '../components/ScreenSimulation';
 import { useConfirm } from '../hooks/useConfirm';
-import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon } from '../components/ScreenRemoteModal';
+import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon, getScreenLiveness } from '../components/ScreenRemoteModal';
 
 // Lightweight thumbnail component — renders a pre-fetched image or video, no API calls
 const ScreenThumbnail = ({ screen, thumbData, thumbLoading }) => {
@@ -706,6 +706,7 @@ export const Screens = () => {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredScreens.map((screen) => {
                     const location = getLocation(screen.location_id);
+                    const live = getScreenLiveness(screen);
                     return (
                       <tr key={screen.id} className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors ${selectedScreens.includes(screen.id) ? 'bg-brand-50/30 dark:bg-brand-950/30' : ''}`}>
                         <td className="px-6 py-4">
@@ -717,9 +718,34 @@ export const Screens = () => {
                           />
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10px] font-bold uppercase tracking-wider ${screen.status === 'online' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-brand-100 dark:bg-brand-950/60 text-brand-800 dark:text-brand-300'}`} style={screen.status === 'online' ? { boxShadow: '0 0 8px 2px rgba(16, 185, 129, 0.35)' } : { boxShadow: '0 0 8px 2px rgba(239, 68, 68, 0.35)' }}>
-                            <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-brand-500'}`}></div>
-                            {screen.status === 'online' ? 'ONLINE' : 'OFFLINE'}
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10px] font-bold uppercase tracking-wider ${
+                              live.state === 'live'
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                : live.state === 'stalled'
+                                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                : 'bg-brand-100 dark:bg-brand-950/60 text-brand-800 dark:text-brand-300'
+                            }`}
+                            style={{
+                              boxShadow:
+                                live.state === 'live'
+                                  ? '0 0 8px 2px rgba(16, 185, 129, 0.35)'
+                                  : live.state === 'stalled'
+                                  ? '0 0 8px 2px rgba(245, 158, 11, 0.35)'
+                                  : '0 0 8px 2px rgba(239, 68, 68, 0.35)',
+                            }}
+                            title={live.lastTimeStr ? `Ultimul semnal: ${live.lastTimeStr}` : undefined}
+                          >
+                            <div
+                              className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                                live.state === 'live'
+                                  ? 'bg-emerald-500'
+                                  : live.state === 'stalled'
+                                  ? 'bg-amber-500'
+                                  : 'bg-brand-500'
+                              }`}
+                            ></div>
+                            {live.state === 'live' ? 'ONLINE' : live.state === 'stalled' ? 'SEMNAL OPRIT' : 'OFFLINE'}
                           </span>
                         </td>
                         <td className="px-6 py-4">
@@ -840,8 +866,18 @@ export const Screens = () => {
                   <div className="flex-1 h-px bg-gradient-to-r from-slate-200 to-transparent"></div>
                 </div>
                 <div className={`grid gap-4 ${gridSize === 'sm' ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5' : gridSize === 'md' ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
-                  {locationScreens.map((screen) => (
-                    <div key={screen.id} className={`glass-card p-3 flex flex-col h-full transition-all rounded-3xl ${selectedScreens.includes(screen.id) ? 'ring-2 ring-blue-500 bg-blue-50/30' : ''}`} data-testid={`screen-card-${screen.id}`} style={{ border: screen.status === 'online' ? '2px solid #10b981' : '2px solid #ef4444', boxShadow: screen.status === 'online' ? '0 0 8px 2px rgba(16, 185, 129, 0.25)' : '0 0 8px 2px rgba(239, 68, 68, 0.25)' }}>
+                  {locationScreens.map((screen) => {
+                    const live = getScreenLiveness(screen);
+                    const borderColor =
+                      live.state === 'live' ? '#10b981' : live.state === 'stalled' ? '#f59e0b' : '#ef4444';
+                    const shadowColor =
+                      live.state === 'live'
+                        ? '0 0 8px 2px rgba(16, 185, 129, 0.25)'
+                        : live.state === 'stalled'
+                        ? '0 0 8px 2px rgba(245, 158, 11, 0.28)'
+                        : '0 0 8px 2px rgba(239, 68, 68, 0.25)';
+                    return (
+                    <div key={screen.id} className={`glass-card p-3 flex flex-col h-full transition-all rounded-3xl ${selectedScreens.includes(screen.id) ? 'ring-2 ring-blue-500 bg-blue-50/30' : ''}`} data-testid={`screen-card-${screen.id}`} style={{ border: `2px solid ${borderColor}`, boxShadow: shadowColor }}>
                       {/* Header: checkbox + brand + name + actions */}
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -878,9 +914,34 @@ export const Screens = () => {
 
                       {/* Info bar: status · location · slug · rotation · resolution */}
                       <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400 mb-2 px-1">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-black uppercase tracking-wider ${screen.status === 'online' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'}`} style={screen.status === 'online' ? { boxShadow: '0 0 6px 1px rgba(16, 185, 129, 0.3)' } : { boxShadow: '0 0 6px 1px rgba(239, 68, 68, 0.3)' }}>
-                          <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-brand-500'}`}></div>
-                          {screen.status === 'online' ? 'ONLINE' : 'OFFLINE'}
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-black uppercase tracking-wider ${
+                            live.state === 'live'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : live.state === 'stalled'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                              : 'bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
+                          }`}
+                          style={{
+                            boxShadow:
+                              live.state === 'live'
+                                ? '0 0 6px 1px rgba(16, 185, 129, 0.3)'
+                                : live.state === 'stalled'
+                                ? '0 0 6px 1px rgba(245, 158, 11, 0.3)'
+                                : '0 0 6px 1px rgba(239, 68, 68, 0.3)',
+                          }}
+                          title={live.lastTimeStr ? `Ultimul semnal: ${live.lastTimeStr}` : undefined}
+                        >
+                          <div
+                            className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                              live.state === 'live'
+                                ? 'bg-emerald-500'
+                                : live.state === 'stalled'
+                                ? 'bg-amber-500'
+                                : 'bg-brand-500'
+                            }`}
+                          ></div>
+                          {live.state === 'live' ? 'ONLINE' : live.state === 'stalled' ? 'SEMNAL OPRIT' : 'OFFLINE'}
                         </span>
                         <span className="flex items-center gap-1 font-medium">
                           <MapPin className="w-3 h-3 text-brand-400" />
@@ -935,7 +996,8 @@ export const Screens = () => {
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}

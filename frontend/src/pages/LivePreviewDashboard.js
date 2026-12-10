@@ -18,7 +18,7 @@ import api from '../utils/api';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Radio as RemoteIcon } from 'lucide-react';
-import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon } from '../components/ScreenRemoteModal';
+import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon, getScreenLiveness } from '../components/ScreenRemoteModal';
 
 export const LivePreviewDashboard = () => {
     const [screens, setScreens] = useState([]);
@@ -635,10 +635,23 @@ export const LivePreviewDashboard = () => {
                                         <Maximize2 className="w-4 h-4 text-white" />
                                     </div>
                                     <div className="absolute top-2 left-2 z-20">
-                                        <span className={(screen.status === 'online' || screen.status === 'active') ? 'status-active' : 'status-offline'}>
-                                            <Circle className="w-2 h-2 fill-current" />
-                                            {(screen.status === 'online' || screen.status === 'active') ? 'online' : 'offline'}
-                                        </span>
+                                        {(() => {
+                                            const live = getScreenLiveness(screen);
+                                            if (live.state === 'stalled') {
+                                                return (
+                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 shadow-sm">
+                                                        <Circle className="w-2 h-2 fill-current" />
+                                                        fără semnal
+                                                    </span>
+                                                );
+                                            }
+                                            return (
+                                                <span className={live.state === 'live' ? 'status-active' : 'status-offline'}>
+                                                    <Circle className="w-2 h-2 fill-current" />
+                                                    {live.state === 'live' ? 'online' : 'offline'}
+                                                </span>
+                                            );
+                                        })()}
                                     </div>
                                 </div>
                                 {layoutMode === 'grid' && (
