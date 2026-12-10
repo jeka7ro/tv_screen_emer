@@ -71,6 +71,7 @@ from db import (
     screens_count,
     screens_count_online,
     screen_zones_list,
+    screen_zone_get,
     screen_zones_for_screens,
     screen_zones_delete_by_screen_and_zone,
     screen_zone_insert,
@@ -122,6 +123,7 @@ from db import (
     audio_playlist_delete,
     audio_track_insert,
     audio_tracks_by_playlist,
+    audio_track_get,
     audio_track_delete,
     audio_playlist_update,
     brand_insert,
@@ -367,6 +369,7 @@ class OrganizationResponse(BaseModel):
     users_count: Optional[int] = 0
     screens_count: Optional[int] = 0
     locations_count: Optional[int] = 0
+    logo_url: Optional[str] = None
 
 class UserCreate(BaseModel):
     email: EmailStr
@@ -850,47 +853,115 @@ def resolve_subdomain_from_request(request: Optional[Request]) -> Optional[str]:
                 pass
     return None
 
+def _norm_org_token(val: Optional[str]) -> str:
+    return re.sub(r'[^a-z0-9]', '', (val or "").lower())
+
+
+def _subdomain_to_org_id(sub: str) -> str:
+    clean = _norm_org_token(sub)
+    if clean in ("sh", "sushihan"):
+        return "sh"
+    if clean in ("default", "sushimaster", "sm"):
+        return "default_sushimaster"
+    return clean
+
+
+def _org_ids_match(org_a: Optional[str], org_b: Optional[str], allow_norm: bool = False) -> bool:
+    a = org_a or "default_sushimaster"
+    b = org_b or "default_sushimaster"
+    if a == b:
+        return True
+    if allow_norm:
+        return _norm_org_token(a) == _norm_org_token(b)
+    return False
+
+
 def get_user_org_id(current_user: User, request: Optional[Request] = None, org_id: Optional[str] = None) -> Optional[str]:
-    """Resolve target organization for multi-tenant querying"""
-    # 1. If request originates from a dedicated tenant subdomain, THAT TENANT IS ABSOLUTE LAW!
+    """Resolve target organization for multi-tenant querying (fail-closed for non-super-admins)."""
+    # 1. CRITICAL SECURITY: Non-super-admin is UNCONDITIONALLY locked to their own JWT/DB organization.
+    # Never trust X-Tenant-Subdomain, Origin, Referer, X-Organization-Id, or query org_id from non-super-admins.
+    if not current_user.is_super_admin:
+        return getattr(current_user, "organization_id", None) or "default_sushimaster"
+
+    # 2. Super-admin on a dedicated tenant subdomain is scoped to that tenant portal
     sub = resolve_subdomain_from_request(request)
     if sub:
-        clean = re.sub(r'[^a-z0-9]', '', sub)
-        if clean in ("sh", "sushihan"):
-            return "sh"
-        if clean in ("default", "sushimaster", "sm"):
-            return "default_sushimaster"
-        return clean
+        return _subdomain_to_org_id(sub)
 
-    # 2. Main platform domain (smr.onl or localhost)
+    # 3. Super-admin on central platform domain
     header_org = request.headers.get("X-Organization-Id") if request else None
     chosen = org_id or header_org
-
-    # Non-super-admin is always restricted to their assigned organization
-    if not current_user.is_super_admin:
-        return getattr(current_user, "organization_id", "default_sushimaster") or "default_sushimaster"
-
-    # Super admin on main platform domain:
     if not chosen or chosen == "all":
         return None
     return chosen
 
+
 def get_user_create_org_id(current_user: User, request: Optional[Request] = None, item_org_id: Optional[str] = None) -> str:
-    """Resolve target organization when creating resources"""
+    """Resolve target organization when creating resources (fail-closed for non-super-admins)."""
+    if not current_user.is_super_admin:
+        return getattr(current_user, "organization_id", None) or "default_sushimaster"
+
     sub = resolve_subdomain_from_request(request)
     if sub:
-        clean = re.sub(r'[^a-z0-9]', '', sub)
-        if clean in ("sh", "sushihan"):
-            return "sh"
-        if clean in ("default", "sushimaster", "sm"):
-            return "default_sushimaster"
-        return clean
+        return _subdomain_to_org_id(sub)
 
     header_org = request.headers.get("X-Organization-Id") if request else None
     chosen = item_org_id or header_org
-    if current_user.is_super_admin and chosen and chosen != "all":
+    if chosen and chosen != "all":
         return chosen
-    return getattr(current_user, "organization_id", "default_sushimaster") or "default_sushimaster"
+    return getattr(current_user, "organization_id", None) or "default_sushimaster"
+
+
+def _verify_org_access(
+    resource: Optional[Dict[str, Any]],
+    current_user: User,
+    request: Optional[Request] = None,
+    label: str = "resursă",
+) -> str:
+    """Enforce strict multi-tenant boundary on single-resource read/write/delete operations."""
+    res_org = (resource.get("organization_id") if resource else None) or "default_sushimaster"
+    if not current_user.is_super_admin:
+        user_org = getattr(current_user, "organization_id", None) or "default_sushimaster"
+        if not _org_ids_match(res_org, user_org):
+            raise HTTPException(status_code=403, detail=f"Acces interzis la {label} altei organizații")
+        return user_org
+
+    sub = resolve_subdomain_from_request(request)
+    if sub:
+        sub_org = _subdomain_to_org_id(sub)
+        if not _org_ids_match(res_org, sub_org, allow_norm=True):
+            raise HTTPException(status_code=403, detail=f"Acces interzis la {label} altei organizații din acest portal")
+
+    header_org = request.headers.get("X-Organization-Id") if request else None
+    if header_org and header_org != "all" and not _org_ids_match(res_org, header_org):
+        raise HTTPException(status_code=403, detail=f"Acces interzis la {label} altei organizații")
+    return res_org
+
+
+async def _ensure_ref_same_org(getter_fn, ref_id: Optional[str], target_org: str, label: str, allow_missing: bool = False) -> Optional[Dict[str, Any]]:
+    """Verify a referenced foreign entity exists inside the target organization."""
+    if not ref_id:
+        return None
+    ref = await getter_fn(ref_id)
+    if not ref:
+        if allow_missing:
+            return None
+        raise HTTPException(status_code=404, detail=f"{label} negăsit")
+    ref_org = ref.get("organization_id") or "default_sushimaster"
+    if not _org_ids_match(ref_org, target_org, allow_norm=True):
+        raise HTTPException(status_code=403, detail=f"Acces interzis: {label} aparține altei organizații")
+    return ref
+
+
+def _validate_external_url(url: Optional[str]) -> str:
+    """Allow only strict http:// or https:// URLs for external Back-Office content."""
+    clean = (url or "").strip()
+    if not clean:
+        raise HTTPException(status_code=400, detail="URL-ul extern este obligatoriu")
+    parsed = urlparse(clean)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(status_code=400, detail="URL extern invalid. Sunt permise doar linkuri http:// sau https://")
+    return clean
 
 # ============ AUTH ROUTES ============
 
@@ -978,8 +1049,30 @@ async def register(user_data: UserCreate):
         ),
     )
 
+async def _resolve_org_from_subdomain(sub: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not sub:
+        return None
+    clean = _norm_org_token(sub)
+    if clean in ("sh", "sushihan"):
+        return await organization_get("sh") or {"id": "sh", "name": "Sushi Han"}
+    if clean in ("default", "sushimaster", "sm"):
+        return await organization_get("default_sushimaster") or {"id": "default_sushimaster", "name": "Sushi Master"}
+    orgs = await organizations_list()
+    for o in orgs:
+        if _norm_org_token(o.get("id")) == clean or _norm_org_token(o.get("name")) == clean:
+            return o
+    for o in orgs:
+        if o.get("id") == "default_sushimaster":
+            continue
+        o_id = _norm_org_token(o.get("id"))
+        o_name = _norm_org_token(o.get("name"))
+        if clean in o_name or clean in o_id:
+            return o
+    return None
+
+
 @api_router.post("/auth/login", response_model=Token)
-async def login(credentials: UserLogin):
+async def login(credentials: UserLogin, request: Request):
     import time
     start = time.time()
     
@@ -1000,6 +1093,13 @@ async def login(credentials: UserLogin):
     if not verify_password(credentials.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Email sau parolă incorectă")
     verify_time = time.time() - verify_start
+
+    user_org_id = getattr(user, "organization_id", "default_sushimaster") or "default_sushimaster"
+    sub = resolve_subdomain_from_request(request)
+    if sub and not user.is_super_admin:
+        portal_org = await _resolve_org_from_subdomain(sub)
+        if portal_org and not _org_ids_match(user_org_id, portal_org.get("id")):
+            raise HTTPException(status_code=403, detail="Acest cont nu aparține portalului acestui client.")
     
     # Update last_login
     try:
@@ -1349,8 +1449,11 @@ async def create_location(location_data: LocationCreate, request: Request, curre
     return location
 
 @api_router.post("/locations/sync-iiko")
-async def sync_locations_with_iiko(current_user: User = Depends(require_admin)):
+async def sync_locations_with_iiko(request: Request, current_user: User = Depends(require_admin)):
     import httpx
+    target_org = get_user_create_org_id(current_user, request)
+    if folder_id:
+        await _ensure_ref_same_org(folder_get_by_id, folder_id, target_org, "Folderul")
     
     async def fetch_orgs(api_key):
         async with httpx.AsyncClient() as client:
@@ -1368,7 +1471,7 @@ async def sync_locations_with_iiko(current_user: User = Depends(require_admin)):
     orgs2 = await fetch_orgs("124d0880f4b44717b69ee21d45fc2656") # Smash
     
     all_orgs = orgs1 + orgs2
-    existing_locations = await locations_list()
+    existing_locations = await locations_list(org_id=target_org)
     existing_org_ids = {loc.get("iiko_organization_id") for loc in existing_locations if loc.get("iiko_organization_id")}
     
     added = 0
@@ -1385,6 +1488,7 @@ async def sync_locations_with_iiko(current_user: User = Depends(require_admin)):
                 "security_code": "",
                 "iiko_organization_id": org_id,
                 "timezone": "Europe/Bucharest",
+                "organization_id": target_org,
                 "created_at": datetime.now(timezone.utc)
             }
             await location_insert(new_loc)
@@ -1394,40 +1498,38 @@ async def sync_locations_with_iiko(current_user: User = Depends(require_admin)):
     return {"message": f"{added} locații noi adăugate!", "added": added}
 
 @api_router.get("/locations/{location_id}", response_model=Location)
-async def get_location(location_id: str, current_user: User = Depends(get_current_user)):
+async def get_location(location_id: str, request: Request, current_user: User = Depends(get_current_user)):
     location = await location_get(location_id)
     if not location:
         raise HTTPException(status_code=404, detail="Location not found")
-    if not current_user.is_super_admin and location.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la locația altei organizații")
+    _verify_org_access(location, current_user, request, "locația")
+    if current_user.role == "manager" and current_user.location_id and location["id"] != current_user.location_id:
+        raise HTTPException(status_code=403, detail="Acces permis doar la locația proprie")
     return location
 
 @api_router.put("/locations/{location_id}", response_model=Location)
-async def update_location(location_id: str, location_data: LocationCreate, current_user: User = Depends(require_admin)):
+async def update_location(location_id: str, location_data: LocationCreate, request: Request, current_user: User = Depends(require_admin)):
     existing = await location_get(location_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Location not found")
-    if not current_user.is_super_admin and existing.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la locația altei organizații")
+    _verify_org_access(existing, current_user, request, "locația")
     update_data = location_data.model_dump()
-    if not current_user.is_super_admin:
-        update_data["organization_id"] = current_user.organization_id
+    update_data["organization_id"] = existing.get("organization_id") or getattr(current_user, "organization_id", "default_sushimaster")
     await location_update(location_id, update_data)
     updated = await location_get(location_id)
-    await log_activity(current_user.id, current_user.full_name, "update", "location", location_id, "INFO", update_data)
+    await log_activity(current_user.id, current_user.full_name, "update", "location", location_id, "INFO", update_data, organization_id=update_data["organization_id"])
     return updated
 
 @api_router.delete("/locations/{location_id}")
-async def delete_location(location_id: str, current_user: User = Depends(require_admin)):
+async def delete_location(location_id: str, request: Request, current_user: User = Depends(require_admin)):
     existing = await location_get(location_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Location not found")
-    if not current_user.is_super_admin and existing.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la locația altei organizații")
+    res_org = _verify_org_access(existing, current_user, request, "locația")
     ok = await location_delete(location_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Location not found")
-    await log_activity(current_user.id, current_user.full_name, "delete", "location", location_id, "WARNING", {})
+    await log_activity(current_user.id, current_user.full_name, "delete", "location", location_id, "WARNING", {}, organization_id=res_org)
     return {"message": "Location deleted"}
 
 # ============ SCREENS ROUTES ============
@@ -1445,14 +1547,17 @@ async def create_screen(screen_data: ScreenCreate, request: Request, current_use
     if await screen_exists_by_slug(screen_data.slug):
         raise HTTPException(status_code=400, detail="Slug already exists")
     screen_dict = screen_data.model_dump()
-    screen_dict["organization_id"] = get_user_create_org_id(current_user, request, screen_dict.get("organization_id"))
+    target_org = get_user_create_org_id(current_user, request, screen_dict.get("organization_id"))
+    if screen_dict.get("location_id"):
+        await _ensure_ref_same_org(location_get, screen_dict["location_id"], target_org, "Locația")
+    screen_dict["organization_id"] = target_org
     screen = Screen(**screen_dict)
     insert_dict = screen.model_dump()
     # Ensure brand field exists for db insert (legacy column)
     if "brand" not in insert_dict:
         insert_dict["brand"] = None
     await screen_insert(insert_dict)
-    await log_activity(current_user.id, current_user.full_name, "create", "screen", screen.id, "INFO", {"name": screen.name, "location_id": screen.location_id})
+    await log_activity(current_user.id, current_user.full_name, "create", "screen", screen.id, "INFO", {"name": screen.name, "location_id": screen.location_id}, organization_id=target_org)
     return screen
 
 # MUST be BEFORE /screens/{screen_id} to avoid route conflict
@@ -1461,6 +1566,8 @@ async def get_screens_thumbnails(request: Request, current_user: User = Depends(
     """Return thumbnail URLs for ALL screens in a single lightweight batch request."""
     org_id = get_user_org_id(current_user, request)
     all_screens = await screens_list(org_id=org_id)
+    if current_user.role == "manager" and current_user.location_id:
+        all_screens = [s for s in all_screens if s.get("location_id") == current_user.location_id]
     if not all_screens:
         return {}
 
@@ -1521,40 +1628,40 @@ async def get_screens_thumbnails(request: Request, current_user: User = Depends(
     return result
 
 @api_router.get("/screens/{screen_id}", response_model=Screen)
-async def get_screen(screen_id: str, current_user: User = Depends(get_current_user)):
+async def get_screen(screen_id: str, request: Request, current_user: User = Depends(get_current_user)):
     screen = await screen_get(screen_id)
     if not screen:
         raise HTTPException(status_code=404, detail="Screen not found")
-    if not current_user.is_super_admin and screen.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la ecranul altei organizații")
+    _verify_org_access(screen, current_user, request, "ecranul")
+    if current_user.role == "manager" and current_user.location_id and screen.get("location_id") != current_user.location_id:
+        raise HTTPException(status_code=403, detail="Acces permis doar la ecranele locației proprii")
     return screen
 
 @api_router.put("/screens/{screen_id}", response_model=Screen)
-async def update_screen(screen_id: str, screen_data: ScreenCreate, current_user: User = Depends(require_admin)):
+async def update_screen(screen_id: str, screen_data: ScreenCreate, request: Request, current_user: User = Depends(require_admin)):
     existing = await screen_get(screen_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Screen not found")
-    if not current_user.is_super_admin and existing.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la ecranul altei organizații")
+    res_org = _verify_org_access(existing, current_user, request, "ecranul")
     data_dict = screen_data.model_dump()
-    if not current_user.is_super_admin:
-        data_dict["organization_id"] = current_user.organization_id
+    if data_dict.get("location_id"):
+        await _ensure_ref_same_org(location_get, data_dict["location_id"], existing.get("organization_id") or res_org, "Locația")
+    data_dict["organization_id"] = existing.get("organization_id") or res_org
     await screen_update(screen_id, data_dict)
     updated = await screen_get(screen_id)
-    await log_activity(current_user.id, current_user.full_name, "update", "screen", screen_id, "INFO", data_dict)
+    await log_activity(current_user.id, current_user.full_name, "update", "screen", screen_id, "INFO", data_dict, organization_id=data_dict["organization_id"])
     return updated
 
 @api_router.delete("/screens/{screen_id}")
-async def delete_screen(screen_id: str, current_user: User = Depends(require_admin)):
+async def delete_screen(screen_id: str, request: Request, current_user: User = Depends(require_admin)):
     existing = await screen_get(screen_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Screen not found")
-    if not current_user.is_super_admin and existing.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la ecranul altei organizații")
+    res_org = _verify_org_access(existing, current_user, request, "ecranul")
     ok = await screen_delete(screen_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Screen not found")
-    await log_activity(current_user.id, current_user.full_name, "delete", "screen", screen_id, "WARNING", {})
+    await log_activity(current_user.id, current_user.full_name, "delete", "screen", screen_id, "WARNING", {}, organization_id=res_org)
     return {"message": "Screen deleted"}
 
 @api_router.post("/screens/{screen_id}/heartbeat")
@@ -1893,80 +2000,105 @@ async def create_folder(folder_data: ContentFolderCreate, request: Request, curr
         return JSONResponse(status_code=400, content={"error": str(e), "traceback": tb})
 
 @api_router.patch("/content/folders/{folder_id}", response_model=ContentFolder)
-async def update_folder(folder_id: str, folder_data: ContentFolderUpdate, current_user: User = Depends(require_admin)):
+async def update_folder(folder_id: str, folder_data: ContentFolderUpdate, request: Request, current_user: User = Depends(require_admin)):
     try:
         existing = await folder_get_by_id(folder_id)
         if not existing:
             raise HTTPException(status_code=404, detail="Folder not found")
+        res_org = _verify_org_access(existing, current_user, request, "folderul")
         update_data = folder_data.model_dump(exclude_unset=True)
         if update_data:
             await folder_update(folder_id, update_data)
         updated = await folder_get_by_id(folder_id)
         if not updated:
-             raise HTTPException(status_code=404, detail="Folder not found after update")
-        await log_activity(current_user.id, current_user.full_name, "update", "folder", folder_id, "INFO", update_data)
+            raise HTTPException(status_code=404, detail="Folder not found after update")
+        await log_activity(current_user.id, current_user.full_name, "update", "folder", folder_id, "INFO", update_data, organization_id=res_org)
         return updated
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Update Folder Error: {e}")
         raise HTTPException(status_code=400, detail=f"Update Error: {str(e)}")
 
 @api_router.delete("/content/folders/{folder_id}")
-async def delete_folder(folder_id: str, current_user: User = Depends(require_admin)):
+async def delete_folder(folder_id: str, request: Request, current_user: User = Depends(require_admin)):
     try:
         existing = await folder_get_by_id(folder_id)
         if not existing:
             raise HTTPException(status_code=404, detail="Folder not found")
+        res_org = _verify_org_access(existing, current_user, request, "folderul")
         await folder_delete(folder_id)
-        await log_activity(current_user.id, current_user.full_name, "delete", "folder", folder_id, "WARNING", {})
+        await log_activity(current_user.id, current_user.full_name, "delete", "folder", folder_id, "WARNING", {}, organization_id=res_org)
         return JSONResponse(content={"message": "Folder deleted, content moved to root"}, status_code=200)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Delete Folder Error: {e}")
         raise HTTPException(status_code=400, detail=f"Delete Error: {str(e)}") 
 
 @api_router.patch("/content/{content_id}/folder")
-async def move_content_to_folder(content_id: str, move_data: MoveToFolder, current_user: User = Depends(require_admin)):
+async def move_content_to_folder(content_id: str, move_data: MoveToFolder, request: Request, current_user: User = Depends(require_admin)):
+    existing = await content_get(content_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Content not found")
+    res_org = _verify_org_access(existing, current_user, request, "conținutul")
     if move_data.folder_id:
         folder = await folder_get_by_id(move_data.folder_id)
         if not folder:
             raise HTTPException(status_code=404, detail="Folder not found")
+        _verify_org_access(folder, current_user, request, "folderul")
+        if not _org_ids_match(existing.get("organization_id"), folder.get("organization_id"), allow_norm=True):
+            raise HTTPException(status_code=403, detail="Nu poți muta conținut între organizații diferite")
     await content_update_folder(content_id, move_data.folder_id)
-    await log_activity(current_user.id, current_user.full_name, "move", "content", content_id, "INFO", {"to_folder": move_data.folder_id})
+    await log_activity(current_user.id, current_user.full_name, "move", "content", content_id, "INFO", {"to_folder": move_data.folder_id}, organization_id=res_org)
     return JSONResponse(content={"message": "Content moved successfully"}, status_code=200)
 
 @api_router.patch("/content/{content_id}/title")
-async def rename_content(content_id: str, update_data: ContentTitleUpdate, current_user: User = Depends(require_admin)):
+async def rename_content(content_id: str, update_data: ContentTitleUpdate, request: Request, current_user: User = Depends(require_admin)):
+    existing = await content_get(content_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Content not found")
+    res_org = _verify_org_access(existing, current_user, request, "conținutul")
     await content_update_title(content_id, update_data.title)
-    await log_activity(current_user.id, current_user.full_name, "rename", "content", content_id, "INFO", {"new_title": update_data.title})
+    await log_activity(current_user.id, current_user.full_name, "rename", "content", content_id, "INFO", {"new_title": update_data.title}, organization_id=res_org)
     return JSONResponse(content={"message": "Content renamed successfully"}, status_code=200)
 
 @api_router.patch("/content/{content_id}/brand")
-async def update_content_brand(content_id: str, update_data: ContentBrandUpdate, current_user: User = Depends(require_admin)):
+async def update_content_brand(content_id: str, update_data: ContentBrandUpdate, request: Request, current_user: User = Depends(require_admin)):
+    existing = await content_get(content_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Content not found")
+    _verify_org_access(existing, current_user, request, "conținutul")
     await content_update_brand(content_id, update_data.brand)
     return JSONResponse(content={"message": "Content brands updated successfully"}, status_code=200)
 
 @api_router.post("/content/folders/upload-icon")
 async def upload_folder_icon(
+    request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(require_admin)
 ):
     try:
-        # Validate file type
-        allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml']
+        # Strict safe raster formats only (no SVG XSS)
+        allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
         if file.content_type not in allowed_types:
-            raise HTTPException(status_code=400, detail=f"Tip fișier imagine invalid: {file.content_type}")
+            raise HTTPException(status_code=400, detail=f"Tip fișier imagine invalid (acceptăm JPG, PNG, GIF, WEBP): {file.content_type}")
         
-        # Generate unique filename
-        file_ext = Path(file.filename).suffix.lower()
-        if not file_ext:
-            file_ext = '.jpg'
-        
-        # Upload to Storage
         file_bytes = await file.read()
-        org_id = getattr(current_user, "organization_id", "default_sushimaster")
+        if len(file_bytes) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Iconița depășește limita maximă de 5MB.")
+
+        file_ext = Path(file.filename).suffix.lower() if file.filename else '.png'
+        if file_ext not in ['.jpg', '.jpeg', '.png', '.gif', '.webp']:
+            file_ext = '.png'
+        
+        org_id = get_user_create_org_id(current_user, request)
         supabase_path = f"{org_id}/icons/{uuid.uuid4()}{file_ext}"
         icon_url = await upload_to_supabase(file_bytes, supabase_path, file.content_type)
         
         return {"id": supabase_path, "url": icon_url}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error uploading folder icon: {e}")
         raise HTTPException(status_code=500, detail=f"Eroare la încărcarea iconiței: {str(e)}")
@@ -1979,10 +2111,11 @@ async def get_content(request: Request, current_user: User = Depends(get_current
     return await content_list(org_id=org_id)
 
 @api_router.get("/content/{content_id}", response_model=Content)
-async def get_content_item(content_id: str, current_user: User = Depends(get_current_user)):
+async def get_content_item(content_id: str, request: Request, current_user: User = Depends(get_current_user)):
     item = await content_get(content_id)
     if not item:
         raise HTTPException(status_code=404, detail="Content not found")
+    _verify_org_access(item, current_user, request, "conținutul")
     return item
 
 @api_router.post("/content")
@@ -1998,6 +2131,8 @@ async def create_content(
     current_user: User = Depends(require_admin)
 ):
     target_org = get_user_create_org_id(current_user, request)
+    if folder_id:
+        await _ensure_ref_same_org(folder_get_by_id, folder_id, target_org, "Folderul")
     # Parse brands if provided as string
     brand_list = []
     if brand:
@@ -2089,10 +2224,12 @@ async def create_content(
             await content_insert(new_content)
             
             # Log action
-            await log_activity(current_user.id, current_user.full_name, "upload", "content", new_content["id"], "INFO", {"title": new_content["title"], "type": new_content["type"]})
+            await log_activity(current_user.id, current_user.full_name, "upload", "content", new_content["id"], "INFO", {"title": new_content["title"], "type": new_content["type"]}, organization_id=target_org)
             
             created_items.append(new_content)
             
+        except HTTPException:
+            raise
         except Exception as e:
             logging.error(f"Error uploading file {file.filename}: {e}")
             raise HTTPException(status_code=500, detail=f"Eroare la procesarea fișierului {file.filename}: {str(e)}")
@@ -2103,29 +2240,31 @@ async def create_content(
 @api_router.post("/content/external", response_model=Content)
 async def create_external_content(content_data: ContentCreate, request: Request, current_user: User = Depends(require_admin)):
     c_dict = content_data.model_dump()
-    c_dict["organization_id"] = get_user_create_org_id(current_user, request, getattr(content_data, "organization_id", None))
+    target_org = get_user_create_org_id(current_user, request, getattr(content_data, "organization_id", None))
+    c_dict["organization_id"] = target_org
+    c_dict["file_url"] = _validate_external_url(c_dict.get("file_url"))
+    if c_dict.get("folder_id"):
+        await _ensure_ref_same_org(folder_get_by_id, c_dict["folder_id"], target_org, "Folderul")
     content = Content(**c_dict)
     content.created_by_name = current_user.full_name
     await content_insert(content.model_dump())
     return content
 
-@api_router.get("/content/{content_id}", response_model=Content)
-async def get_content_by_id(content_id: str, current_user: User = Depends(get_current_user)):
-    content = await content_get(content_id)
-    if not content:
-        raise HTTPException(status_code=404, detail="Content not found")
-    return content
-
 @api_router.get("/content/{content_id}/usage")
-async def get_content_usage_info(content_id: str, current_user: User = Depends(get_current_user)):
-    usage = await content_get_usage(content_id)
-    return usage
-
-@api_router.delete("/content/{content_id}")
-async def delete_content_item(content_id: str, current_user: User = Depends(require_admin)):
+async def get_content_usage_info(content_id: str, request: Request, current_user: User = Depends(get_current_user)):
     item = await content_get(content_id)
     if not item:
         raise HTTPException(status_code=404, detail="Content not found")
+    res_org = _verify_org_access(item, current_user, request, "conținutul")
+    usage = await content_get_usage(content_id, org_id=res_org)
+    return usage
+
+@api_router.delete("/content/{content_id}")
+async def delete_content_item(content_id: str, request: Request, current_user: User = Depends(require_admin)):
+    item = await content_get(content_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Content not found")
+    res_org = _verify_org_access(item, current_user, request, "conținutul")
     
     # 1. Automatic cleanup from playlists
     await playlist_remove_content_item(content_id)
@@ -2169,7 +2308,7 @@ async def delete_content_item(content_id: str, current_user: User = Depends(requ
     await content_delete(content_id)
     
     # Log action
-    await log_activity(current_user.id, current_user.full_name, "delete", "content", content_id, "INFO", {"title": item.get("title")})
+    await log_activity(current_user.id, current_user.full_name, "delete", "content", content_id, "INFO", {"title": item.get("title")}, organization_id=res_org)
     
     return {"message": "Content deleted and cleaned up from playlists/screens"}
 
@@ -2206,57 +2345,65 @@ async def create_playlist(playlist_data: PlaylistCreate, request: Request, curre
     playlist_dict["start_at"] = _normalize_ro_datetime(playlist_dict.get("start_at"))
     playlist_dict["end_at"] = _normalize_ro_datetime(playlist_dict.get("end_at"))
     playlist_dict["created_by"] = current_user.id
-    playlist_dict["organization_id"] = get_user_create_org_id(current_user, request, playlist_dict.get("organization_id"))
+    target_org = get_user_create_org_id(current_user, request, playlist_dict.get("organization_id"))
+    for sid in (playlist_dict.get("screen_ids") or []):
+        await _ensure_ref_same_org(screen_get, sid, target_org, "Ecranul", allow_missing=True)
+    for item in (playlist_dict.get("items") or []):
+        if isinstance(item, dict) and item.get("content_id"):
+            await _ensure_ref_same_org(content_get, item["content_id"], target_org, "Conținutul", allow_missing=True)
+    playlist_dict["organization_id"] = target_org
     playlist = Playlist(**playlist_dict)
     await playlist_insert(playlist.model_dump())
     
     # Log action
-    await log_activity(current_user.id, current_user.full_name, "create", "playlist", playlist.id, "INFO", {"name": playlist.name})
+    await log_activity(current_user.id, current_user.full_name, "create", "playlist", playlist.id, "INFO", {"name": playlist.name}, organization_id=target_org)
     
     return playlist
 
 @api_router.get("/playlists/{playlist_id}", response_model=Playlist)
-async def get_playlist(playlist_id: str, current_user: User = Depends(get_current_user)):
+async def get_playlist(playlist_id: str, request: Request, current_user: User = Depends(get_current_user)):
     playlist = await playlist_get(playlist_id)
     if not playlist:
         raise HTTPException(status_code=404, detail="Playlist not found")
-    if not current_user.is_super_admin and playlist.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la playlist-ul altei organizații")
+    _verify_org_access(playlist, current_user, request, "playlist-ul")
     return playlist
 
 @api_router.put("/playlists/{playlist_id}", response_model=Playlist)
-async def update_playlist(playlist_id: str, playlist_data: PlaylistCreate, current_user: User = Depends(require_admin)):
+async def update_playlist(playlist_id: str, playlist_data: PlaylistCreate, request: Request, current_user: User = Depends(require_admin)):
     existing = await playlist_get(playlist_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Playlist not found")
-    if not current_user.is_super_admin and existing.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la playlist-ul altei organizații")
+    res_org = _verify_org_access(existing, current_user, request, "playlist-ul")
     update_data = playlist_data.model_dump()
     update_data["start_at"] = _normalize_ro_datetime(update_data.get("start_at"))
     update_data["end_at"] = _normalize_ro_datetime(update_data.get("end_at"))
-    if not current_user.is_super_admin:
-        update_data["organization_id"] = current_user.organization_id
+    target_org = existing.get("organization_id") or res_org
+    for sid in (update_data.get("screen_ids") or []):
+        await _ensure_ref_same_org(screen_get, sid, target_org, "Ecranul", allow_missing=True)
+    for item in (update_data.get("items") or []):
+        if isinstance(item, dict) and item.get("content_id"):
+            await _ensure_ref_same_org(content_get, item["content_id"], target_org, "Conținutul", allow_missing=True)
+    update_data["organization_id"] = target_org
     await playlist_update(playlist_id, update_data)
     updated = await playlist_get(playlist_id)
     
     # Log action
-    await log_activity(current_user.id, current_user.full_name, "update", "playlist", playlist_id, "INFO", {"name": updated.get("name") if isinstance(updated, dict) else updated.name})
+    await log_activity(current_user.id, current_user.full_name, "update", "playlist", playlist_id, "INFO", {"name": updated.get("name") if isinstance(updated, dict) else updated.name}, organization_id=target_org)
     
     return updated
 
 @api_router.delete("/playlists/{playlist_id}")
-async def delete_playlist(playlist_id: str, current_user: User = Depends(require_admin)):
+async def delete_playlist(playlist_id: str, request: Request, current_user: User = Depends(require_admin)):
     playlist = await playlist_get(playlist_id)
     if not playlist:
         raise HTTPException(status_code=404, detail="Playlist not found")
-    if not current_user.is_super_admin and playlist.get("organization_id") != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Acces interzis la playlist-ul altei organizații")
+    res_org = _verify_org_access(playlist, current_user, request, "playlist-ul")
     ok = await playlist_delete(playlist_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Playlist not found")
         
     # Log action
-    await log_activity(current_user.id, current_user.full_name, "delete", "playlist", playlist_id, "INFO", {"name": playlist.get("name") if playlist else "Unknown"})
+    await log_activity(current_user.id, current_user.full_name, "delete", "playlist", playlist_id, "INFO", {"name": playlist.get("name") if playlist else "Unknown"}, organization_id=res_org)
     
     return {"message": "Playlist deleted"}
 
@@ -2275,24 +2422,32 @@ async def get_products(request: Request, location_id: Optional[str] = None, curr
 @api_router.post("/products", response_model=Product)
 async def create_product(product_data: ProductCreate, request: Request, current_user: User = Depends(require_admin)):
     prod_dict = product_data.model_dump()
-    prod_dict["organization_id"] = get_user_create_org_id(current_user, request, prod_dict.get("organization_id"))
+    target_org = get_user_create_org_id(current_user, request, prod_dict.get("organization_id"))
+    if prod_dict.get("location_id"):
+        await _ensure_ref_same_org(location_get, prod_dict["location_id"], target_org, "Locația")
+    prod_dict["organization_id"] = target_org
     product = Product(**prod_dict)
     await product_insert(product.model_dump())
     return product
 
 @api_router.get("/products/{product_id}", response_model=Product)
-async def get_product(product_id: str, current_user: User = Depends(get_current_user)):
+async def get_product(product_id: str, request: Request, current_user: User = Depends(get_current_user)):
     product = await product_get(product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
+    _verify_org_access(product, current_user, request, "produsul")
     return product
 
 @api_router.put("/products/{product_id}", response_model=Product)
-async def update_product(product_id: str, product_data: ProductCreate, current_user: User = Depends(require_admin)):
+async def update_product(product_id: str, product_data: ProductCreate, request: Request, current_user: User = Depends(require_admin)):
     existing = await product_get(product_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Product not found")
-    await product_update(product_id, product_data.model_dump())
+    res_org = _verify_org_access(existing, current_user, request, "produsul")
+    prod_dict = product_data.model_dump()
+    if prod_dict.get("location_id"):
+        await _ensure_ref_same_org(location_get, prod_dict["location_id"], existing.get("organization_id") or res_org, "Locația")
+    await product_update(product_id, prod_dict)
     return await product_get(product_id)
 
 @api_router.post("/products/import-batch", response_model=List[Product])
@@ -2305,6 +2460,8 @@ async def import_products_batch(
     org_id = get_user_create_org_id(current_user, request)
     for d in products_data:
         p_dict = d.model_dump()
+        if p_dict.get("location_id"):
+            await _ensure_ref_same_org(location_get, p_dict["location_id"], org_id, "Locația")
         p_dict["organization_id"] = org_id
         p = Product(**p_dict)
         await product_upsert_by_name(p.model_dump())
@@ -2312,12 +2469,13 @@ async def import_products_batch(
     return imported
 
 @api_router.post("/products/sync-iiko/{location_id}")
-async def sync_products_with_iiko(location_id: str, current_user: User = Depends(require_admin)):
+async def sync_products_with_iiko(location_id: str, request: Request, current_user: User = Depends(require_admin)):
     from iiko_sync import sync_iiko_for_location
     
     loc = await location_get(location_id)
     if not loc:
         raise HTTPException(status_code=404, detail="Location not found")
+    target_org = _verify_org_access(loc, current_user, request, "locația")
         
     org_id = loc.get("iiko_organization_id")
     if not org_id:
@@ -2328,8 +2486,8 @@ async def sync_products_with_iiko(location_id: str, current_user: User = Depends
             location_id=location_id,
             location_name=loc.get("name", ""),
             org_id=org_id, 
-            db_products_list_func=products_list,
-            db_product_insert_func=product_insert,
+            db_products_list_func=lambda: products_list(org_id=target_org),
+            db_product_insert_func=lambda d: product_insert({**d, "organization_id": target_org}),
             db_product_update_func=product_update
         )
         return {"message": "Sincronizare cu succes", "synced_count": count}
@@ -2337,7 +2495,11 @@ async def sync_products_with_iiko(location_id: str, current_user: User = Depends
         raise HTTPException(status_code=500, detail=str(e))
 
 @api_router.delete("/products/{product_id}")
-async def delete_product(product_id: str, current_user: User = Depends(require_admin)):
+async def delete_product(product_id: str, request: Request, current_user: User = Depends(require_admin)):
+    existing = await product_get(product_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Product not found")
+    _verify_org_access(existing, current_user, request, "produsul")
     ok = await product_delete(product_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -2394,22 +2556,28 @@ async def create_digital_menu(menu_data: DigitalMenuCreate, request: Request, cu
     return menu
 
 @api_router.get("/digital-menus/{menu_id}", response_model=DigitalMenu)
-async def get_digital_menu(menu_id: str, current_user: User = Depends(get_current_user)):
+async def get_digital_menu(menu_id: str, request: Request, current_user: User = Depends(get_current_user)):
     menu = await digital_menu_get(menu_id)
     if not menu:
         raise HTTPException(status_code=404, detail="Digital menu not found")
+    _verify_org_access(menu, current_user, request, "meniul digital")
     return menu
 
 @api_router.put("/digital-menus/{menu_id}", response_model=DigitalMenu)
-async def update_digital_menu(menu_id: str, menu_data: DigitalMenuCreate, current_user: User = Depends(require_admin)):
+async def update_digital_menu(menu_id: str, menu_data: DigitalMenuCreate, request: Request, current_user: User = Depends(require_admin)):
     existing = await digital_menu_get(menu_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Digital menu not found")
+    _verify_org_access(existing, current_user, request, "meniul digital")
     await digital_menu_update(menu_id, menu_data.model_dump())
     return await digital_menu_get(menu_id)
 
 @api_router.delete("/digital-menus/{menu_id}")
-async def delete_digital_menu(menu_id: str, current_user: User = Depends(require_admin)):
+async def delete_digital_menu(menu_id: str, request: Request, current_user: User = Depends(require_admin)):
+    existing = await digital_menu_get(menu_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Digital menu not found")
+    _verify_org_access(existing, current_user, request, "meniul digital")
     ok = await digital_menu_delete(menu_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Digital menu not found")
@@ -2418,18 +2586,40 @@ async def delete_digital_menu(menu_id: str, current_user: User = Depends(require
 # ============ SCREEN ZONE CONTENT ROUTES ============
 
 @api_router.get("/screen-zones/{screen_id}", response_model=List[ScreenZoneContent])
-async def get_screen_zones(screen_id: str, current_user: User = Depends(get_current_user)):
+async def get_screen_zones(screen_id: str, request: Request, current_user: User = Depends(get_current_user)):
+    screen = await screen_get(screen_id)
+    if not screen:
+        raise HTTPException(status_code=404, detail="Screen not found")
+    _verify_org_access(screen, current_user, request, "ecranul")
+    if current_user.role == "manager" and current_user.location_id and screen.get("location_id") != current_user.location_id:
+        raise HTTPException(status_code=403, detail="Acces permis doar la ecranele locației proprii")
     return await screen_zones_list(screen_id)
 
 @api_router.post("/screen-zones", response_model=ScreenZoneContent)
-async def create_screen_zone(zone_data: ScreenZoneContentCreate, current_user: User = Depends(require_admin)):
+async def create_screen_zone(zone_data: ScreenZoneContentCreate, request: Request, current_user: User = Depends(require_admin)):
+    screen = await screen_get(zone_data.screen_id)
+    if not screen:
+        raise HTTPException(status_code=404, detail="Screen not found")
+    screen_org = _verify_org_access(screen, current_user, request, "ecranul")
+    if zone_data.content_id:
+        await _ensure_ref_same_org(content_get, zone_data.content_id, screen_org, "Conținutul")
+    if zone_data.playlist_id:
+        await _ensure_ref_same_org(playlist_get, zone_data.playlist_id, screen_org, "Playlist-ul")
+    if zone_data.digital_menu_id:
+        await _ensure_ref_same_org(digital_menu_get, zone_data.digital_menu_id, screen_org, "Meniul digital")
     await screen_zones_delete_by_screen_and_zone(zone_data.screen_id, zone_data.zone_id)
     zone = ScreenZoneContent(**zone_data.model_dump())
     await screen_zone_insert(zone.model_dump())
     return zone
 
 @api_router.delete("/screen-zones/{zone_id}")
-async def delete_screen_zone(zone_id: str, current_user: User = Depends(require_admin)):
+async def delete_screen_zone(zone_id: str, request: Request, current_user: User = Depends(require_admin)):
+    zone = await screen_zone_get(zone_id)
+    if not zone:
+        raise HTTPException(status_code=404, detail="Zone configuration not found")
+    screen = await screen_get(zone.get("screen_id"))
+    if screen:
+        _verify_org_access(screen, current_user, request, "zona ecranului")
     ok = await screen_zone_delete(zone_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Zone configuration not found")
@@ -2438,29 +2628,44 @@ async def delete_screen_zone(zone_id: str, current_user: User = Depends(require_
 # ============ SCREEN SYNC ROUTES ============
 
 @api_router.post("/screen-sync")
-async def sync_screens(sync_data: ScreenSync, current_user: User = Depends(require_admin)):
+async def sync_screens(sync_data: ScreenSync, request: Request, current_user: User = Depends(require_admin)):
     sync_group = str(uuid.uuid4())
-    
-    # Logic for leader screen
-    # If content_id is provided, we pick first screen as leader and set its content
+    target_org = get_user_org_id(current_user, request)
+
+    if not sync_data.screen_ids:
+        raise HTTPException(status_code=400, detail="No screens selected")
+
+    # Verify EVERY screen in sync_data belongs to the caller's organization and to a single org
+    screen_orgs = set()
+    for sid in sync_data.screen_ids:
+        s = await screen_get(sid)
+        if not s:
+            raise HTTPException(status_code=404, detail="Screen not found")
+        s_org = _verify_org_access(s, current_user, request, "ecranul")
+        screen_orgs.add(s_org)
+    if len(screen_orgs) > 1:
+        raise HTTPException(status_code=403, detail="Nu poți sincroniza ecrane din organizații diferite")
+    group_org = next(iter(screen_orgs))
+
     leader_screen_id = sync_data.master_screen_id
-    
+    if leader_screen_id:
+        master_check = await screen_get(leader_screen_id)
+        if not master_check:
+            raise HTTPException(status_code=404, detail="Leader screen not found")
+        _verify_org_access(master_check, current_user, request, "ecranul lider")
+        await _ensure_ref_same_org(screen_get, leader_screen_id, group_org, "Ecranul lider")
+
     if sync_data.content_id:
         if not sync_data.screen_ids:
-             raise HTTPException(status_code=400, detail="No screens selected")
-        # First screen becomes leader
+            raise HTTPException(status_code=400, detail="No screens selected")
         leader_screen_id = sync_data.screen_ids[0]
-        
-        # Verify content exists
         content = await content_get(sync_data.content_id)
         if not content:
             raise HTTPException(status_code=404, detail="Content not found")
-            
-        # Set zone1 of leader screen to this content
-        # Clear existing zones
+        _verify_org_access(content, current_user, request, "conținutul")
+        await _ensure_ref_same_org(content_get, sync_data.content_id, group_org, "Conținutul")
+
         await screen_zones_delete_by_screen(leader_screen_id)
-        
-        # Insert new zone with content
         new_zone = {
             "id": str(uuid.uuid4()),
             "screen_id": leader_screen_id,
@@ -2469,18 +2674,17 @@ async def sync_screens(sync_data: ScreenSync, current_user: User = Depends(requi
             "content_id": sync_data.content_id
         }
         await screen_zone_insert(new_zone)
-        
+
     if not leader_screen_id:
-        # If no master and no content, this is invalid unless just grouping?
-        # Assuming we need a source.
         if sync_data.screen_ids:
-             leader_screen_id = sync_data.screen_ids[0]
+            leader_screen_id = sync_data.screen_ids[0]
         else:
-             raise HTTPException(status_code=400, detail="No screens or master specified")
+            raise HTTPException(status_code=400, detail="No screens or master specified")
 
     master_screen = await screen_get(leader_screen_id)
     if not master_screen:
         raise HTTPException(status_code=404, detail="Leader screen not found")
+    _verify_org_access(master_screen, current_user, request, "ecranul lider")
         
     tpl = master_screen.get("template_id")
     
@@ -2549,9 +2753,12 @@ async def get_sync_groups(request: Request, current_user: User = Depends(get_cur
     return groups
 
 @api_router.delete("/screen-sync/groups/{group_id}")
-async def unsync_group(group_id: str, current_user: User = Depends(get_current_user)):
-    screens = await screens_list()
-    group_screens = [s for s in screens if s.get("sync_group") == group_id]
+async def unsync_group(group_id: str, request: Request, current_user: User = Depends(require_admin)):
+    group_screens = await screens_by_sync_group(group_id)
+    if not group_screens:
+        raise HTTPException(status_code=404, detail="Sync group not found")
+    for s in group_screens:
+        _verify_org_access(s, current_user, request, "grupul de sincronizare")
     
     for s in group_screens:
         await screen_update_sync(s["id"], None, 0, s.get("template_id"), "simple", None)
@@ -2560,19 +2767,26 @@ async def unsync_group(group_id: str, current_user: User = Depends(get_current_u
     return {"message": "Group unsynced"}
 
 @api_router.put("/screen-sync/groups/{group_id}")
-async def update_sync_group(group_id: str, data: ScreenSyncUpdate, current_user: User = Depends(get_current_user)):
-    screens = await screens_list()
-    # Find screens currently in this group
-    current_group_screens = [s for s in screens if s.get("sync_group") == group_id]
-    
-    if not current_group_screens and not data.screen_ids:
-        pass
+async def update_sync_group(group_id: str, data: ScreenSyncUpdate, request: Request, current_user: User = Depends(require_admin)):
+    current_group_screens = await screens_by_sync_group(group_id)
+    for s in current_group_screens:
+        _verify_org_access(s, current_user, request, "grupul de sincronizare")
+    org_id = get_user_org_id(current_user, request)
 
     # 1. Update Screen Selection if provided
     active_screen_ids = [s["id"] for s in current_group_screens]
     
     if data.screen_ids is not None:
         new_ids = data.screen_ids
+        screen_orgs = { (s.get("organization_id") or "default_sushimaster") for s in current_group_screens }
+        for sid in new_ids:
+            sc = await screen_get(sid)
+            if not sc:
+                raise HTTPException(status_code=404, detail="Screen not found")
+            s_org = _verify_org_access(sc, current_user, request, "ecranul")
+            screen_orgs.add(s_org)
+        if len(screen_orgs) > 1:
+            raise HTTPException(status_code=403, detail="Nu poți include ecrane din organizații diferite")
         
         # Identify removed screens
         removed_ids = set(active_screen_ids) - set(new_ids)
@@ -2584,12 +2798,13 @@ async def update_sync_group(group_id: str, data: ScreenSyncUpdate, current_user:
         # Identify added or kept screens
         active_screen_ids = new_ids
         
-    # Get the actual screen objects for the active set
-    all_screens = await screens_list()
+    # Get the actual screen objects for the active set (tenant-scoped)
+    all_screens = await screens_list(org_id=org_id)
     group_screens = []
     for sid in active_screen_ids:
         s = next((x for x in all_screens if x["id"] == sid), None)
         if s:
+            _verify_org_access(s, current_user, request, "ecranul")
             group_screens.append(s)
             
     if not group_screens:
@@ -2651,6 +2866,9 @@ async def update_sync_group(group_id: str, data: ScreenSyncUpdate, current_user:
         content = await content_get(data.content_id)
         if not content:
             raise HTTPException(status_code=404, detail="Content not found")
+        _verify_org_access(content, current_user, request, "conținutul")
+        leader_org = leader.get("organization_id") or "default_sushimaster"
+        await _ensure_ref_same_org(content_get, data.content_id, leader_org, "Conținutul")
             
         await screen_zones_delete_by_screen(leader_id)
         new_zone = {
@@ -2941,6 +3159,57 @@ async def get_display_data(slug: str, security_code: Optional[str] = None):
     }
 
 
+@api_router.get("/msx/slideshow/{slug}")
+async def get_msx_slideshow(slug: str, security_code: Optional[str] = None):
+    """Return active slides in Media Station X native slideshow JSON format."""
+    data = await get_display_data(slug, security_code=security_code)
+    screen = data.get("screen") or {}
+    msx_items = []
+    for z in data.get("zones_config") or []:
+        pl = z.get("playlist") or {}
+        for item in pl.get("content_items") or []:
+            url = item.get("file_url")
+            if not url:
+                continue
+            item_type = item.get("type") or "image"
+            dur = int(item.get("duration_override") or item.get("duration") or 10)
+            msx_items.append({
+                "type": "default",
+                "layout": "0,0,12,6",
+                "image": url,
+                "imageFiller": "cover",
+                "title": item.get("title") or screen.get("name") or slug,
+                "playerLabel": item.get("title") or screen.get("name") or slug,
+                "duration": max(4, dur),
+                "action": f"video:{url}" if item_type == "video" else "image:context",
+            })
+        single = z.get("content") or {}
+        if single.get("file_url"):
+            url = single["file_url"]
+            dur = int(single.get("duration") or 10)
+            msx_items.append({
+                "type": "default",
+                "layout": "0,0,12,6",
+                "image": url,
+                "imageFiller": "cover",
+                "title": single.get("title") or screen.get("name") or slug,
+                "playerLabel": single.get("title") or screen.get("name") or slug,
+                "duration": max(4, dur),
+                "action": f"video:{url}" if single.get("type") == "video" else "image:context",
+            })
+    return {
+        "type": "pages",
+        "headline": screen.get("name") or slug,
+        "template": {
+            "type": "default",
+            "layout": "0,0,12,6",
+            "imageFiller": "cover",
+            "action": "image:context",
+        },
+        "items": msx_items,
+    }
+
+
 
 @api_router.get("/dashboard/stats")
 async def get_dashboard_stats(request: Request, current_user: User = Depends(get_current_user)):
@@ -2994,40 +3263,56 @@ class AudioPlaylist(BaseModel):
     location_id: Optional[str] = None
     ad_frequency: int = 3
     description: Optional[str] = None
+    organization_id: str = "default_sushimaster"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     location_name: Optional[str] = None
 
 # ============ AUDIO ROUTES ============
 
 @api_router.post("/audio/playlists", response_model=AudioPlaylist)
-async def create_audio_playlist_endpoint(data: AudioPlaylistCreate, current_user: User = Depends(require_admin)):
-    playlist = AudioPlaylist(**data.model_dump())
+async def create_audio_playlist_endpoint(data: AudioPlaylistCreate, request: Request, current_user: User = Depends(require_admin)):
+    payload = data.model_dump()
+    target_org = get_user_create_org_id(current_user, request)
+    if payload.get("location_id"):
+        await _ensure_ref_same_org(location_get, payload["location_id"], target_org, "Locația")
+    payload["organization_id"] = target_org
+    playlist = AudioPlaylist(**payload)
     await audio_playlist_create(playlist.model_dump())
     return playlist
 
 @api_router.get("/audio/playlists", response_model=List[AudioPlaylist])
-async def list_audio_playlists(current_user: User = Depends(get_current_user)):
-    return await audio_playlists_list()
+async def list_audio_playlists(request: Request, current_user: User = Depends(get_current_user)):
+    org_id = get_user_org_id(current_user, request)
+    return await audio_playlists_list(org_id=org_id)
 
 @api_router.get("/audio/playlists/{id}")
-async def get_audio_playlist_details(id: str, current_user: User = Depends(get_current_user)):
+async def get_audio_playlist_details(id: str, request: Request, current_user: User = Depends(get_current_user)):
     pl = await audio_playlist_get(id)
     if not pl:
         raise HTTPException(status_code=404, detail="Playlist not found")
+    _verify_org_access(pl, current_user, request, "playlist-ul audio")
     tracks = await audio_tracks_by_playlist(id)
     pl["tracks"] = tracks
     return pl
 
 @api_router.put("/audio/playlists/{id}")
-async def update_audio_playlist_endpoint(id: str, data: AudioPlaylistCreate, current_user: User = Depends(require_admin)):
+async def update_audio_playlist_endpoint(id: str, data: AudioPlaylistCreate, request: Request, current_user: User = Depends(require_admin)):
     existing = await audio_playlist_get(id)
     if not existing:
         raise HTTPException(status_code=404, detail="Playlist not found")
-    await audio_playlist_update(id, data.model_dump())
+    res_org = _verify_org_access(existing, current_user, request, "playlist-ul audio")
+    payload = data.model_dump()
+    if payload.get("location_id"):
+        await _ensure_ref_same_org(location_get, payload["location_id"], existing.get("organization_id") or res_org, "Locația")
+    await audio_playlist_update(id, payload)
     return {"message": "Updated"}
 
 @api_router.delete("/audio/playlists/{id}")
-async def delete_audio_playlist_endpoint(id: str, current_user: User = Depends(require_admin)):
+async def delete_audio_playlist_endpoint(id: str, request: Request, current_user: User = Depends(require_admin)):
+    existing = await audio_playlist_get(id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    _verify_org_access(existing, current_user, request, "playlist-ul audio")
     tracks = await audio_tracks_by_playlist(id)
     for track in tracks:
         url = track.get("url", "")
@@ -3044,6 +3329,7 @@ async def delete_audio_playlist_endpoint(id: str, current_user: User = Depends(r
 
 @api_router.post("/audio/upload")
 async def upload_audio_track_endpoint(
+    request: Request,
     playlist_id: str = Form(...),
     title: str = Form(...),
     type: str = Form("music"), # music / ad
@@ -3054,6 +3340,7 @@ async def upload_audio_track_endpoint(
     pl = await audio_playlist_get(playlist_id)
     if not pl:
         raise HTTPException(status_code=404, detail="Playlist not found")
+    pl_org = _verify_org_access(pl, current_user, request, "playlist-ul audio")
     
     track_id = str(uuid.uuid4())
     final_url = ""
@@ -3061,12 +3348,11 @@ async def upload_audio_track_endpoint(
     duration = 0
     
     if youtube_url and len(youtube_url) > 5:
-        final_url = youtube_url
+        final_url = _validate_external_url(youtube_url)
         source_type = "youtube"
     elif file:
         file_ext = Path(file.filename).suffix.lower() or ".mp3"
-        org_id = getattr(current_user, "organization_id", "default_sushimaster")
-        unique_filename = f"{org_id}/audio/{uuid.uuid4()}{file_ext}"
+        unique_filename = f"{pl_org}/audio/{uuid.uuid4()}{file_ext}"
         try:
             file_bytes = await file.read()
             final_url = await upload_audio_to_supabase(file_bytes, unique_filename, file.content_type or "audio/mpeg")
@@ -3090,7 +3376,13 @@ async def upload_audio_track_endpoint(
     return track_data
 
 @api_router.delete("/audio/tracks/{track_id}")
-async def delete_audio_track_endpoint(track_id: str, current_user: User = Depends(require_admin)):
+async def delete_audio_track_endpoint(track_id: str, request: Request, current_user: User = Depends(require_admin)):
+    track = await audio_track_get(track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Track not found")
+    pl = await audio_playlist_get(track.get("playlist_id"))
+    if pl:
+        _verify_org_access(pl, current_user, request, "piesa audio")
     ok = await audio_track_delete(track_id)
     if not ok:
          raise HTTPException(status_code=404, detail="Track not found")
@@ -3124,53 +3416,79 @@ async def get_active_happy_hours():
     return schedules
 
 @api_router.get("/happy-hours/{schedule_id}")
-async def get_happy_hour(schedule_id: str, current_user: dict = Depends(get_current_user)):
+async def get_happy_hour(schedule_id: str, request: Request, current_user: User = Depends(get_current_user)):
     """Get a single happy hour schedule"""
     schedule = await happy_hour_get(schedule_id)
     if not schedule:
         raise HTTPException(status_code=404, detail="Happy hour schedule not found")
+    _verify_org_access(schedule, current_user, request, "programul Happy Hour")
     return schedule
 
 @api_router.post("/happy-hours")
 async def create_happy_hour(data: dict, request: Request, current_user: User = Depends(get_current_user)):
     """Create a new happy hour schedule"""
-    if current_user.role not in ["super_admin", "admin"]:
+    if current_user.role not in ["super_admin", "admin"] and not current_user.is_super_admin:
         raise HTTPException(status_code=403, detail="Admin access required")
     
+    target_org = get_user_create_org_id(current_user, request, data.get("organization_id"))
+    for lid in (data.get("location_ids") or []):
+        await _ensure_ref_same_org(location_get, lid, target_org, "Locația", allow_missing=True)
+    for sid in (data.get("screen_ids") or []):
+        await _ensure_ref_same_org(screen_get, sid, target_org, "Ecranul", allow_missing=True)
+    if data.get("content_id"):
+        await _ensure_ref_same_org(content_get, data["content_id"], target_org, "Conținutul", allow_missing=True)
+    if data.get("playlist_id"):
+        await _ensure_ref_same_org(playlist_get, data["playlist_id"], target_org, "Playlist-ul", allow_missing=True)
     data['created_by'] = current_user.id
-    data['organization_id'] = get_user_create_org_id(current_user, request, data.get("organization_id"))
+    data['organization_id'] = target_org
     schedule = await happy_hour_insert(data)
     
     # Log action
-    await log_activity(current_user.id, current_user.full_name, "create", "happy_hour", schedule.get("id"), "INFO", {"name": schedule.get("name")})
+    await log_activity(current_user.id, current_user.full_name, "create", "happy_hour", schedule.get("id"), "INFO", {"name": schedule.get("name")}, organization_id=target_org)
     
     return schedule
 
 @api_router.put("/happy-hours/{schedule_id}")
-async def update_happy_hour(schedule_id: str, data: dict, current_user: User = Depends(get_current_user)):
+async def update_happy_hour(schedule_id: str, data: dict, request: Request, current_user: User = Depends(get_current_user)):
     """Update an existing happy hour schedule"""
-    if current_user.role not in ["super_admin", "admin"]:
+    if current_user.role not in ["super_admin", "admin"] and not current_user.is_super_admin:
         raise HTTPException(status_code=403, detail="Admin access required")
+    existing = await happy_hour_get(schedule_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Happy hour schedule not found")
+    res_org = _verify_org_access(existing, current_user, request, "programul Happy Hour")
+    for lid in (data.get("location_ids") or []):
+        await _ensure_ref_same_org(location_get, lid, res_org, "Locația", allow_missing=True)
+    for sid in (data.get("screen_ids") or []):
+        await _ensure_ref_same_org(screen_get, sid, res_org, "Ecranul", allow_missing=True)
+    if data.get("content_id"):
+        await _ensure_ref_same_org(content_get, data["content_id"], res_org, "Conținutul", allow_missing=True)
+    if data.get("playlist_id"):
+        await _ensure_ref_same_org(playlist_get, data["playlist_id"], res_org, "Playlist-ul", allow_missing=True)
     
     schedule = await happy_hour_update(schedule_id, data)
     if not schedule:
         raise HTTPException(status_code=404, detail="Happy hour schedule not found")
         
     # Log action
-    await log_activity(current_user.id, current_user.full_name, "update", "happy_hour", schedule_id, "INFO", {"name": schedule.get("name")})
+    await log_activity(current_user.id, current_user.full_name, "update", "happy_hour", schedule_id, "INFO", {"name": schedule.get("name")}, organization_id=res_org)
     
     return schedule
 
 @api_router.delete("/happy-hours/{schedule_id}")
-async def delete_happy_hour(schedule_id: str, current_user: User = Depends(get_current_user)):
+async def delete_happy_hour(schedule_id: str, request: Request, current_user: User = Depends(get_current_user)):
     """Delete a happy hour schedule"""
-    if current_user.role not in ["super_admin", "admin"]:
+    if current_user.role not in ["super_admin", "admin"] and not current_user.is_super_admin:
         raise HTTPException(status_code=403, detail="Admin access required")
+    existing = await happy_hour_get(schedule_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Happy hour schedule not found")
+    res_org = _verify_org_access(existing, current_user, request, "programul Happy Hour")
     
     await happy_hour_delete(schedule_id)
     
     # Log action
-    await log_activity(current_user.id, current_user.full_name, "delete", "happy_hour", schedule_id, "INFO")
+    await log_activity(current_user.id, current_user.full_name, "delete", "happy_hour", schedule_id, "INFO", organization_id=res_org)
     
     return {"message": "Happy hour schedule deleted successfully"}
 
@@ -3227,23 +3545,26 @@ async def create_brand(brand_data: BrandCreate, request: Request, current_user: 
     return brand
 
 @api_router.get("/brands/{brand_id}", response_model=Brand)
-async def get_brand(brand_id: str, current_user: User = Depends(get_current_user)):
+async def get_brand(brand_id: str, request: Request, current_user: User = Depends(get_current_user)):
     brand = await brand_get(brand_id)
     if not brand:
         raise HTTPException(status_code=404, detail="Brand not found")
+    _verify_org_access(brand, current_user, request, "brandul")
     return brand
 
 @api_router.put("/brands/{brand_id}", response_model=Brand)
-async def update_brand_endpoint(brand_id: str, brand_data: BrandCreate, current_user: User = Depends(require_admin)):
+async def update_brand_endpoint(brand_id: str, brand_data: BrandCreate, request: Request, current_user: User = Depends(require_admin)):
     existing = await brand_get(brand_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Brand not found")
+    _verify_org_access(existing, current_user, request, "brandul")
     await brand_update(brand_id, brand_data.model_dump())
     return await brand_get(brand_id)
 
 @api_router.post("/brands/{brand_id}/logo")
 async def upload_brand_logo(
     brand_id: str,
+    request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(require_admin)
 ):
@@ -3251,16 +3572,20 @@ async def upload_brand_logo(
     existing = await brand_get(brand_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Brand not found")
+    res_org = _verify_org_access(existing, current_user, request, "brandul")
     
-    allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml']
+    allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
     if file.content_type not in allowed_types:
         raise HTTPException(status_code=400, detail=f"Tip fișier invalid: {file.content_type}")
     
     file_bytes = await file.read()
+    if len(file_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Logo-ul depășește limita de 10MB.")
     file_ext = Path(file.filename).suffix.lower() if file.filename else '.png'
-    org_id = getattr(current_user, "organization_id", "default_sushimaster")
+    if file_ext not in ['.jpg', '.jpeg', '.png', '.gif', '.webp']:
+        file_ext = '.png'
     unique_filename = f"{uuid.uuid4()}{file_ext}"
-    supabase_path = f"{org_id}/brands/{unique_filename}"
+    supabase_path = f"{res_org}/brands/{unique_filename}"
     
     logo_url = await upload_to_supabase(file_bytes, supabase_path, file.content_type)
     await brand_update(brand_id, {**existing, "logo_url": logo_url})
@@ -3268,7 +3593,11 @@ async def upload_brand_logo(
     return {"logo_url": logo_url}
 
 @api_router.delete("/brands/{brand_id}")
-async def delete_brand_endpoint(brand_id: str, current_user: User = Depends(require_admin)):
+async def delete_brand_endpoint(brand_id: str, request: Request, current_user: User = Depends(require_admin)):
+    existing = await brand_get(brand_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Brand not found")
+    _verify_org_access(existing, current_user, request, "brandul")
     ok = await brand_delete(brand_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Brand not found")
@@ -3283,12 +3612,14 @@ class BillingConfigUpdate(BaseModel):
 
 @api_router.get("/billing/summary")
 async def get_billing_summary(
+    request: Request,
     date_from: Optional[datetime] = None,
     date_to: Optional[datetime] = None,
     current_user: User = Depends(get_super_admin)
 ):
+    org_id = get_user_org_id(current_user, request)
     config = await billing_config_get()
-    locations = await billing_summary(date_from=date_from, date_to=date_to)
+    locations = await billing_summary(date_from=date_from, date_to=date_to, org_id=org_id)
     price = float(config.get("price_per_screen", 0)) if config else 0
     total_screens = sum(loc.get("screen_count", 0) for loc in locations)
     return {

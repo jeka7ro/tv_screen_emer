@@ -345,7 +345,7 @@ export const Locations = () => {
                 placeholder="Caută după nume sau adresă..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-10 py-2 border border-slate-200 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent text-sm"
+                className="w-full pl-10 pr-10 py-2 border border-slate-200 dark:border-slate-700 rounded-full focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent text-base md:text-sm min-h-[44px] md:min-h-[40px]"
               />
               {searchQuery && (
                 <button
@@ -360,16 +360,20 @@ export const Locations = () => {
 
             {/* City Filter */}
             <div className="sm:w-64">
-              <select
-                value={selectedCity}
-                onChange={(e) => setSelectedCity(e.target.value)}
-                className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent text-sm bg-white dark:bg-slate-900"
-              >
-                <option value="all">Toate orașele</option>
-                {cities.map(city => (
-                  <option key={city} value={city}>{city}</option>
-                ))}
-              </select>
+              <Select value={selectedCity} onValueChange={setSelectedCity}>
+                <SelectTrigger
+                  aria-label="Filtrează după oraș"
+                  className="w-full min-h-[44px] md:min-h-[40px] rounded-full"
+                >
+                  <SelectValue placeholder="Toate orașele" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toate orașele</SelectItem>
+                  {cities.map(city => (
+                    <SelectItem key={city} value={city}>{city}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Results count */}
@@ -384,11 +388,13 @@ export const Locations = () => {
             <span className="font-semibold text-lg">{selectedItems.size} selectate</span>
             <div className="h-6 w-px bg-white/30 dark:bg-slate-900/30"></div>
             <button
+              type="button"
               onClick={handleBulkDelete}
-              className="ml-auto bg-white dark:bg-slate-900 text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-slate-800 px-4 py-2 rounded-full font-semibold flex items-center gap-2 transition-colors shadow-sm"
+              title="Șterge locațiile selectate"
+              aria-label="Șterge locațiile selectate"
+              className="ml-auto bg-white dark:bg-slate-900 text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 w-10 h-10 rounded-full flex items-center justify-center transition-colors shadow-sm"
             >
               <Trash2 className="w-4 h-4" />
-              Șterge
             </button>
             <button
               onClick={() => setSelectedItems(new Set())}
@@ -450,9 +456,9 @@ export const Locations = () => {
                     <th className="px-6 py-4 text-right">{isAdmin() && 'Acțiuni'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredLocations.map((location) => (
-                    <tr key={location.id} className={`hover:bg-slate-50/50 transition-colors ${selectedItems.has(location.id) ? 'bg-brand-50/30' : ''}`}>
+                    <tr key={location.id} className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors ${selectedItems.has(location.id) ? 'bg-brand-50/30 dark:bg-brand-950/30' : ''}`}>
                       {isAdmin() && (
                         <td className="px-6 py-4">
                           <input

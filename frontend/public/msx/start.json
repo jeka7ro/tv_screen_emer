@@ -1,0 +1,6 @@
+{
+  "name": "Roll Master Brasov",
+  "version": "1.0.0",
+  "parameter": "menu:https://smr.onl/msx/menu.json",
+  "welcome": "none"
+}

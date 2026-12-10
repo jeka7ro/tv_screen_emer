@@ -40,7 +40,7 @@
             height: 100vh;
             object-fit: cover;
             z-index: 2;
-            opacity: 0.02;
+            opacity: 0.06;
             pointer-events: none;
         }
 
@@ -1887,8 +1887,8 @@
 <body>
     <!-- 1. ANTI-SCREENSAVER: Full-screen video layer (The ONLY known fix for LG WebOS) -->
     <!-- Official WebOS documentation: "Screensaver will NOT appear when a video is playing full screen (100% viewport, position 0,0)." -->
-    <video id="hw-video" src="/keepalive.mp4" autoplay loop muted playsinline webkit-playsinline
-        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:2;opacity:0.02;pointer-events:none;"></video>
+    <video id="hw-video" src="/keepalive-bv.mp4" autoplay loop muted playsinline webkit-playsinline
+        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:2;opacity:0.06;pointer-events:none;"></video>
     <div id="anti-static-sheen"></div>
 
     <!-- 2. ACTIVE 2D CANVAS REPAINT -->
@@ -2729,38 +2729,8 @@
                 return;
             }
 
-            // 3. Layer 0: 9-Minute Smart Hard Navigation Refresh (No blind meta-refresh)
-            // Resets Smart TV browser inactivity timer and clears TV GPU/RAM memory,
-            // but ONLY reloads if internet/CDN responds HTTP 200-399 so Wi-Fi hiccups never drop slides.
-            var hardRefreshRetryTimer = null;
-            function triggerHardRefresh() {
-                if (hardRefreshRetryTimer) {
-                    clearTimeout(hardRefreshRetryTimer);
-                    hardRefreshRetryTimer = null;
-                }
-                try {
-                    var ping = new XMLHttpRequest();
-                    ping.open('HEAD', '/keepalive.mp4?_t=' + Date.now());
-                    ping.timeout = 5000;
-                    ping.onload = function () {
-                        if (ping.status >= 200 && ping.status < 400) {
-                            var currentUrl = new URL(window.location.href);
-                            currentUrl.searchParams.set('t', Date.now().toString());
-                            window.location.replace(currentUrl.toString());
-                        } else {
-                            hardRefreshRetryTimer = setTimeout(triggerHardRefresh, 30000);
-                        }
-                    };
-                    ping.onerror = ping.ontimeout = function () {
-                        // Wi-Fi is momentarily down; retry refresh in 30s once connection is back
-                        hardRefreshRetryTimer = setTimeout(triggerHardRefresh, 30000);
-                    };
-                    ping.send();
-                } catch (e) {
-                    hardRefreshRetryTimer = setTimeout(triggerHardRefresh, 30000);
-                }
-            }
-            setInterval(triggerHardRefresh, 9 * 60 * 1000); // 9 minutes (540,000 ms)
+            // 3. No aggressive hard page reload — preserves remote user gesture, AudioContext & MediaSession state!
+            // Background API sync (loadScreen every 60s) already handles updates cleanly in RAM.
 
             // 3b. Periodic DOM/title activity ping every 15s (non-visual)
             setInterval(function () {
@@ -2794,16 +2764,16 @@
                 ensureSilentAudio();
             }, 30000);
 
-            // 4. Hardware Video Keep-Alive (100vw x 100vh at (0,0), opacity 0.02) + currentTime stall watchdog
+            // 4. Hardware Video Keep-Alive (100vw x 100vh H.264+AAC at 0.06 opacity) + currentTime stall watchdog
             var hwVideo = document.getElementById('hw-video');
             var lastHwTime = -1;
             var stalledChecks = 0;
-            var usingBlankFallback = false;
+            var usingLegacyFallback = false;
 
             function switchHwVideoSource() {
                 if (!hwVideo) return;
-                usingBlankFallback = !usingBlankFallback;
-                hwVideo.src = usingBlankFallback ? '/blank.mp4' : '/keepalive.mp4';
+                usingLegacyFallback = !usingLegacyFallback;
+                hwVideo.src = usingLegacyFallback ? '/keepalive.mp4' : '/keepalive-bv.mp4';
                 try { hwVideo.load(); } catch (e) { }
                 var p = hwVideo.play();
                 if (p !== undefined) p.catch(function () { });
@@ -2811,7 +2781,7 @@
 
             if (hwVideo) {
                 hwVideo.addEventListener('error', function () {
-                    if (!usingBlankFallback) switchHwVideoSource();
+                    if (!usingLegacyFallback) switchHwVideoSource();
                 });
             }
 
@@ -2853,16 +2823,21 @@
                 } catch (e) { }
             }, 5000);
 
-            // 5. Continuous 2D Canvas Repaint (every 1s) for Hisense VIDAA / Tizen GPU activity
+            // 5. Active GPU Frame Readback + 2D Canvas Repaint (every 1s)
+            // Sampling #hw-video forces Blink/VDEC to keep decoding active frames cleanly without suspending.
             var canvas = document.getElementById('keepalive-canvas');
             var ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
             var toggleBit = 0;
             setInterval(function () {
                 try {
                     if (ctx) {
-                        toggleBit = 1 - toggleBit;
-                        ctx.fillStyle = toggleBit ? '#050505' : '#0a0a0a';
-                        ctx.fillRect(0, 0, 2, 2);
+                        if (hwVideo && hwVideo.readyState >= 2) {
+                            ctx.drawImage(hwVideo, 0, 0, 2, 2);
+                        } else {
+                            toggleBit = 1 - toggleBit;
+                            ctx.fillStyle = toggleBit ? '#050505' : '#0a0a0a';
+                            ctx.fillRect(0, 0, 2, 2);
+                        }
                     }
                 } catch (e) { }
             }, 1000);
@@ -2892,8 +2867,21 @@
             }
             ensureSilentAudio();
 
-            // Unlock video + audio on any remote control key or pointer event
+            // Unlock video + silent AAC track + WebAudio on any remote control key or pointer event
             function onUserActivity() {
+                try {
+                    if (hwVideo && hwVideo.muted) {
+                        hwVideo.muted = false;
+                        hwVideo.volume = 0.01;
+                        var p = hwVideo.play();
+                        if (p !== undefined) {
+                            p.catch(function () {
+                                hwVideo.muted = true;
+                                hwVideo.play().catch(function () { });
+                            });
+                        }
+                    }
+                } catch (e) { }
                 ensureHwVideoPlaying();
                 ensureSilentAudio();
                 requestWakeLock();

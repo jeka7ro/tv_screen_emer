@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { DollarSign, Monitor, MapPin, Download, Save, Shield, Wifi, WifiOff, Calendar, ChevronDown } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import { DollarSign, Monitor, MapPin, Download, Save, Shield, Wifi, WifiOff, Calendar, ChevronDown, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import axios from 'axios';
 
@@ -182,12 +183,14 @@ export const Billing = () => {
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={exportCSV}
                         disabled={loading}
-                        className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-full text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50 transition-colors shadow-sm"
+                        title="Export CSV"
+                        aria-label="Export CSV"
+                        className="flex items-center justify-center w-11 h-11 md:w-10 md:h-10 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-full text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors shadow-sm shrink-0"
                     >
                         <Download className="w-4 h-4" />
-                        Export CSV
                     </button>
                 </div>
 
@@ -207,9 +210,9 @@ export const Billing = () => {
                             <button
                                 key={preset.key}
                                 onClick={() => handlePeriodChange(preset.key)}
-                                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${activePeriod === preset.key
+                                className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors ${activePeriod === preset.key
                                         ? 'bg-indigo-600 text-white shadow-md'
-                                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50'
+                                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                                     }`}
                             >
                                 {preset.label}
@@ -285,8 +288,8 @@ export const Billing = () => {
 
                     <div className="glass-card p-5">
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-emerald-100 flex items-center justify-center">
-                                <DollarSign className="w-5 h-5 text-emerald-600" />
+                            <div className="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 flex items-center justify-center">
+                                <DollarSign className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                             </div>
                             <div>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-medium">Total Lunar</p>
@@ -299,8 +302,8 @@ export const Billing = () => {
 
                     <div className="glass-card p-5">
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center">
-                                <MapPin className="w-5 h-5 text-amber-600" />
+                            <div className="w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center">
+                                <MapPin className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                             </div>
                             <div>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-medium">Locații Active</p>
@@ -315,7 +318,8 @@ export const Billing = () => {
                 {/* Config card */}
                 <div className="glass-card p-5">
                     <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
-                        ⚙️ Configurare Preț
+                        <Settings className="w-4 h-4 text-slate-500" />
+                        Configurare Preț
                     </h3>
                     <div className="flex flex-wrap items-end gap-4">
                         <div>
@@ -326,20 +330,21 @@ export const Billing = () => {
                                 min="0"
                                 value={config.price_per_screen}
                                 onChange={e => setConfig({ ...config, price_per_screen: parseFloat(e.target.value) || 0 })}
-                                className="glass-input px-3 py-2 w-32 text-right font-mono text-lg"
+                                className="glass-input px-4 py-2 w-36 text-right tabular-nums text-base md:text-lg font-semibold"
                             />
                         </div>
                         <div>
                             <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Monedă</label>
-                            <select
-                                value={config.currency}
-                                onChange={e => setConfig({ ...config, currency: e.target.value })}
-                                className="glass-input px-3 py-2"
-                            >
-                                <option value="EUR">EUR</option>
-                                <option value="RON">RON</option>
-                                <option value="USD">USD</option>
-                            </select>
+                            <Select value={config.currency || 'EUR'} onValueChange={(v) => setConfig({ ...config, currency: v })}>
+                                <SelectTrigger aria-label="Monedă" className="w-28 rounded-full">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="EUR">EUR</SelectItem>
+                                    <SelectItem value="RON">RON</SelectItem>
+                                    <SelectItem value="USD">USD</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
                         <div className="flex-1 min-w-[200px]">
                             <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Note</label>
@@ -412,10 +417,10 @@ export const Billing = () => {
                                                     {loc.screens_online}
                                                 </span>
                                             </td>
-                                            <td className="py-3 px-5 text-right font-mono text-slate-600 dark:text-slate-400">
+                                            <td className="py-3 px-5 text-right tabular-nums text-slate-600 dark:text-slate-400">
                                                 {price.toFixed(2)} {config.currency}
                                             </td>
-                                            <td className="py-3 px-5 text-right font-mono font-semibold text-slate-800 dark:text-slate-200">
+                                            <td className="py-3 px-5 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-200">
                                                 {(loc.screen_count * price).toFixed(2)} {config.currency}
                                             </td>
                                         </tr>
@@ -431,7 +436,7 @@ export const Billing = () => {
                                             {locations.reduce((sum, l) => sum + l.screens_online, 0)}
                                         </td>
                                         <td className="py-3 px-5"></td>
-                                        <td className="py-3 px-5 text-right font-mono font-bold text-lg text-emerald-700">
+                                        <td className="py-3 px-5 text-right tabular-nums font-bold text-lg text-emerald-700">
                                             {(totalScreens * price).toFixed(2)} {config.currency}
                                         </td>
                                     </tr>

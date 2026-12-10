@@ -1,0 +1,19 @@
+{
+  "name": "Roll Master Brasov",
+  "version": "1.0.0",
+  "headline": "Ecrane Brașov (Media Station X)",
+  "menu": [
+    {
+      "label": "Ecran 1 (smbv1)",
+      "data": "https://smr.onl/msx/smbv1/launch.json"
+    },
+    {
+      "label": "Ecran 2 (smbv2)",
+      "data": "https://smr.onl/msx/smbv2/launch.json"
+    },
+    {
+      "label": "Ecran 3 (smbv3)",
+      "data": "https://smr.onl/msx/smbv3/launch.json"
+    }
+  ]
+}

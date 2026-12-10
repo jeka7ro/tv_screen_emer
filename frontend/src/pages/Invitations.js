@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { useAuth } from '../contexts/AuthContext';
 import {
   UserPlus, Link2, Copy, Trash2, Clock, Users,
@@ -257,21 +258,21 @@ export const Invitations = () => {
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
-                        <code className="text-lg font-mono font-bold text-brand-600 bg-brand-50 px-3 py-1 rounded-lg">
+                        <code className="text-base sm:text-lg tabular-nums font-bold text-brand-600 bg-brand-50 px-3.5 py-1 rounded-full">
                           {invitation.code}
                         </code>
                         {status === 'active' && (
-                          <span className="px-2 py-1 bg-green-100 text-green-700 text-xs font-medium rounded-full">
+                          <span className="px-2 py-1 bg-green-100 dark:bg-green-950/60 text-green-700 dark:text-green-300 text-xs font-medium rounded-full">
                             Activ
                           </span>
                         )}
                         {status === 'expired' && (
-                          <span className="px-2 py-1 bg-amber-100 text-amber-700 text-xs font-medium rounded-full">
+                          <span className="px-2 py-1 bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-xs font-medium rounded-full">
                             Expirat
                           </span>
                         )}
                         {status === 'exhausted' && (
-                          <span className="px-2 py-1 bg-brand-100 text-brand-700 text-xs font-medium rounded-full">
+                          <span className="px-2 py-1 bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-medium rounded-full">
                             Utilizări epuizate
                           </span>
                         )}
@@ -349,49 +350,59 @@ export const Invitations = () => {
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                     Valabilitate (zile)
                   </label>
-                  <select
-                    value={newInvitation.expires_in_days}
-                    onChange={(e) => setNewInvitation({ ...newInvitation, expires_in_days: parseInt(e.target.value) })}
-                    className="w-full glass-input px-4 py-3"
-                    data-testid="expires-in-days-select"
+                  <Select
+                    value={String(newInvitation.expires_in_days)}
+                    onValueChange={(v) => setNewInvitation({ ...newInvitation, expires_in_days: parseInt(v, 10) })}
                   >
-                    <option value={1}>1 zi</option>
-                    <option value={3}>3 zile</option>
-                    <option value={7}>7 zile</option>
-                    <option value={14}>14 zile</option>
-                    <option value={30}>30 zile</option>
-                  </select>
+                    <SelectTrigger data-testid="expires-in-days-select" className="w-full rounded-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1 zi</SelectItem>
+                      <SelectItem value="3">3 zile</SelectItem>
+                      <SelectItem value="7">7 zile</SelectItem>
+                      <SelectItem value="14">14 zile</SelectItem>
+                      <SelectItem value="30">30 zile</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                     Număr maxim de utilizări
                   </label>
-                  <select
-                    value={newInvitation.max_uses}
-                    onChange={(e) => setNewInvitation({ ...newInvitation, max_uses: parseInt(e.target.value) })}
-                    className="w-full glass-input px-4 py-3"
-                    data-testid="max-uses-select"
+                  <Select
+                    value={String(newInvitation.max_uses)}
+                    onValueChange={(v) => setNewInvitation({ ...newInvitation, max_uses: parseInt(v, 10) })}
                   >
-                    <option value={1}>1 utilizare (un singur cont)</option>
-                    <option value={5}>5 utilizări</option>
-                    <option value={10}>10 utilizări</option>
-                    <option value={25}>25 utilizări</option>
-                    <option value={50}>50 utilizări</option>
-                  </select>
+                    <SelectTrigger data-testid="max-uses-select" className="w-full rounded-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1 utilizare (un singur cont)</SelectItem>
+                      <SelectItem value="5">5 utilizări</SelectItem>
+                      <SelectItem value="10">10 utilizări</SelectItem>
+                      <SelectItem value="25">25 utilizări</SelectItem>
+                      <SelectItem value="50">50 utilizări</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                     Rol Utilizator
                   </label>
-                  <select
+                  <Select
                     value={newInvitation.role}
-                    onChange={(e) => setNewInvitation({ ...newInvitation, role: e.target.value })}
-                    className="w-full glass-input px-4 py-3"
+                    onValueChange={(v) => setNewInvitation({ ...newInvitation, role: v })}
                   >
-                    <option value="admin">Admin (Acces Total)</option>
-                    <option value="manager">Manager (Limitat la Locație)</option>
-                  </select>
+                    <SelectTrigger className="w-full rounded-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="admin">Admin (Acces Total)</SelectItem>
+                      <SelectItem value="manager">Manager (Limitat la Locație)</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {newInvitation.role === 'manager' && (
@@ -399,17 +410,20 @@ export const Invitations = () => {
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                       Locație Atribuită
                     </label>
-                    <select
-                      value={newInvitation.location_id}
-                      onChange={(e) => setNewInvitation({ ...newInvitation, location_id: e.target.value })}
-                      className="w-full glass-input px-4 py-3"
-                      required={newInvitation.role === 'manager'}
+                    <Select
+                      value={newInvitation.location_id || '__none__'}
+                      onValueChange={(v) => setNewInvitation({ ...newInvitation, location_id: v === '__none__' ? '' : v })}
                     >
-                      <option value="">Selectează locația...</option>
-                      {locations.map(loc => (
-                        <option key={loc.id} value={loc.id}>{loc.name} - {loc.city}</option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full rounded-full">
+                        <SelectValue placeholder="Selectează locația..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">Selectează locația...</SelectItem>
+                        {locations.map(loc => (
+                          <SelectItem key={loc.id} value={loc.id}>{loc.name} - {loc.city}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
                 <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl">

@@ -27,7 +27,7 @@ export const FolderDialog = ({
 
     return (
         <Dialog open={showFolderDialog} onOpenChange={setShowFolderDialog}>
-            <DialogContent className="glass-panel max-w-md">
+            <DialogContent className="glass-panel max-w-md overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>{editingFolder ? 'Editează folder' : 'Folder nou'}</DialogTitle>
                 </DialogHeader>
@@ -35,7 +35,7 @@ export const FolderDialog = ({
                     <div>
                         <Label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Nume folder</Label>
                         <Input
-                            className="mt-1.5"
+                            className="mt-1.5 rounded-full text-base md:text-sm"
                             value={folderFormData.name}
                             onChange={(e) => setFolderFormData({ ...folderFormData, name: e.target.value })}
                             placeholder="Ex: Imagini produse"
@@ -45,7 +45,7 @@ export const FolderDialog = ({
                     <div>
                         <Label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Descriere (opțional)</Label>
                         <Input
-                            className="mt-1.5"
+                            className="mt-1.5 rounded-full text-base md:text-sm"
                             value={folderFormData.description}
                             onChange={(e) => setFolderFormData({ ...folderFormData, description: e.target.value })}
                             placeholder="Ex: Poze cu produsele noastre"
@@ -75,28 +75,29 @@ export const FolderDialog = ({
 
                             <div className="flex-1 space-y-2">
                                 <Input
-                                    className="text-xs h-8"
+                                    className="rounded-full text-base md:text-sm h-9"
                                     value={folderFormData.icon === 'folder' ? '' : folderFormData.icon}
                                     onChange={(e) => setFolderFormData({ ...folderFormData, icon: e.target.value || 'folder' })}
-                                    placeholder="Pastează link imagine..."
+                                    placeholder="Lipește link imagine (https://...)..."
                                 />
                                 <div className="flex items-center gap-2">
                                     <input
                                         type="file"
                                         ref={fileInputRef}
                                         onChange={onFileSelect}
-                                        accept="image/*"
+                                        accept="image/jpeg,image/png,image/webp,image/gif"
                                         className="hidden"
                                     />
                                     <Button
                                         type="button"
                                         variant="outline"
-                                        size="sm"
+                                        size="icon"
                                         onClick={() => fileInputRef.current?.click()}
-                                        className="text-xs h-8 flex items-center gap-2"
+                                        title="Încarcă iconiță folder"
+                                        aria-label="Încarcă iconiță folder"
+                                        className="h-10 w-10 md:h-9 md:w-9 rounded-full shrink-0"
                                     >
-                                        <Upload size={14} />
-                                        Încarcă fișier
+                                        <Upload size={15} />
                                     </Button>
                                     {folderFormData.icon && folderFormData.icon !== 'folder' && (
                                         <span className="text-[10px] text-green-600 font-medium">Iconiță setată!</span>
@@ -113,8 +114,9 @@ export const FolderDialog = ({
                                 <button
                                     key={color}
                                     type="button"
+                                    aria-label={`Selectează culoarea ${color}`}
                                     onClick={() => setFolderFormData({ ...folderFormData, color })}
-                                    className={`w-9 h-9 rounded-lg transition-all hover:scale-110 ${folderFormData.color === color ? 'ring-2 ring-offset-2 ring-slate-400 scale-110' : ''
+                                    className={`w-10 h-10 md:w-9 md:h-9 rounded-full transition-transform hover:scale-110 ${folderFormData.color === color ? 'ring-2 ring-offset-2 ring-slate-400 scale-110' : ''
                                         }`}
                                     style={{ backgroundColor: color }}
                                     title={color}

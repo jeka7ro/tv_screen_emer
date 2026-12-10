@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useAuth } from '../contexts/AuthContext';
-import { Plus, Edit, Trash2, Tv, ExternalLink, Settings, Link as LinkIcon, QrCode, LayoutGrid, List as ListIcon, Monitor, RotateCw, MapPin, Building2 } from 'lucide-react';
+import { Plus, Edit, Trash2, Tv, ExternalLink, Settings, Link as LinkIcon, QrCode, LayoutGrid, List as ListIcon, Monitor, RotateCw, MapPin, Building2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../utils/api';
 import { isTenantPortalMode } from '../utils/tenant';
@@ -486,7 +486,7 @@ export const Screens = () => {
                           data-testid="screen-slug-input"
                         />
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                          ⚡ Recomandare: Folosește 2-3 caractere (ex: c1, tv1, s2) pentru link foarte scurt pe TV
+                          Recomandare: Folosește 2-3 caractere (ex: c1, tv1, s2) pentru link foarte scurt pe TV
                         </p>
                       </div>
                       <div className="grid grid-cols-2 gap-4">
@@ -576,10 +576,12 @@ export const Screens = () => {
               </div>
               {brandFilter !== 'all' && (
                 <button
+                  type="button"
+                  aria-label="Resetează filtrul brand"
                   onClick={() => setBrandFilter('all')}
-                  className="px-2 py-1 text-[10px] font-bold text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full transition-colors uppercase tracking-wider"
+                  className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full transition-colors"
                 >
-                  ✕
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -697,11 +699,11 @@ export const Screens = () => {
                     <th className="px-6 py-4 text-right">Acțiuni</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredScreens.map((screen) => {
                     const location = getLocation(screen.location_id);
                     return (
-                      <tr key={screen.id} className={`hover:bg-slate-50/50 transition-colors ${selectedScreens.includes(screen.id) ? 'bg-brand-50/30' : ''}`}>
+                      <tr key={screen.id} className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors ${selectedScreens.includes(screen.id) ? 'bg-brand-50/30 dark:bg-brand-950/30' : ''}`}>
                         <td className="px-6 py-4">
                           <input
                             type="checkbox"
@@ -711,7 +713,7 @@ export const Screens = () => {
                           />
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10px] font-bold uppercase tracking-wider ${screen.status === 'online' ? 'bg-emerald-100 text-emerald-800' : 'bg-brand-100 text-brand-800'}`} style={screen.status === 'online' ? { boxShadow: '0 0 8px 2px rgba(16, 185, 129, 0.4)' } : { boxShadow: '0 0 8px 2px rgba(239, 68, 68, 0.4)' }}>
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10px] font-bold uppercase tracking-wider ${screen.status === 'online' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-brand-100 dark:bg-brand-950/60 text-brand-800 dark:text-brand-300'}`} style={screen.status === 'online' ? { boxShadow: '0 0 8px 2px rgba(16, 185, 129, 0.35)' } : { boxShadow: '0 0 8px 2px rgba(239, 68, 68, 0.35)' }}>
                             <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-brand-500'}`}></div>
                             {screen.status === 'online' ? 'ONLINE' : 'OFFLINE'}
                           </span>
@@ -744,7 +746,7 @@ export const Screens = () => {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <code className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 text-[11px] font-mono">
+                          <code className="bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full text-slate-600 dark:text-slate-400 text-[11px] tabular-nums font-semibold">
                             /{screen.slug}
                           </code>
                         </td>
@@ -862,7 +864,7 @@ export const Screens = () => {
                           <MapPin className="w-3 h-3 text-brand-400" />
                           {getLocationName(screen.location_id)}
                         </span>
-                        <span className="font-mono font-bold text-brand-600">/{screen.slug}</span>
+                        <span className="tabular-nums font-bold text-brand-600">/{screen.slug}</span>
                         {parseInt(screen.orientation || '0', 10) !== 0 && (
                           <span className="flex items-center gap-0.5 font-bold text-indigo-500">
                             <RotateCw className="w-2.5 h-2.5" />
@@ -921,7 +923,8 @@ export const Screens = () => {
               {/* Short URL - PROMINENT */}
               <div className="bg-gradient-to-br from-brand-50 to-purple-50 rounded-2xl p-6 border-2 border-brand-300">
                 <Label className="text-lg font-bold text-brand-900 mb-3 block flex items-center gap-2">
-                  ⚡ Link Scurt pentru TV
+                  <LinkIcon className="w-4 h-4 text-brand-600" />
+                  Link Scurt pentru TV
                 </Label>
                 <div className="flex gap-2 mb-3">
                   <Input
@@ -950,12 +953,12 @@ export const Screens = () => {
                   </a>
                 </div>
                 <p className="text-sm text-brand-700 mt-3 text-center font-medium">
-                  👆 Scrie acest link pe TV
+                  Scrie acest link pe TV
                 </p>
               </div>
 
               <div className="bg-white/40 dark:bg-slate-900/40 rounded-2xl p-6 text-center">
-                <Label className="text-base font-semibold mb-4 block">📱 QR Code</Label>
+                <Label className="text-base font-semibold mb-4 flex items-center justify-center gap-2"><QrCode className="w-4 h-4 text-slate-500" /> QR Code</Label>
                 <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl inline-block">
                   <img
                     src={generateQRCode(shortUrl || selectedScreenForLink.slug)}
@@ -969,7 +972,7 @@ export const Screens = () => {
               </div>
 
               <div className="glass-card p-4">
-                <h3 className="font-semibold text-slate-800 dark:text-slate-200 mb-3">📺 Instrucțiuni TV:</h3>
+                <h3 className="font-semibold text-slate-800 dark:text-slate-200 mb-3 flex items-center gap-2"><Tv className="w-4 h-4 text-slate-500" /> Instrucțiuni TV:</h3>
                 <ol className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
                   <li className="flex gap-2">
                     <span className="font-bold text-brand-600">1.</span>

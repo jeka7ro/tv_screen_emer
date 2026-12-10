@@ -297,13 +297,13 @@ export const DigitalMenus = () => {
                     <th className="px-6 py-4 text-right">Acțiuni</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {menus.map((menu) => (
-                    <tr key={menu.id} className="hover:bg-slate-50/50 transition-colors">
+                    <tr key={menu.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="px-6 py-4 font-medium text-slate-800 dark:text-slate-200">
                         <div className="flex items-center gap-3">
-                          <div className="bg-purple-100 p-2 rounded-2xl">
-                            <Menu className="w-4 h-4 text-purple-600" />
+                          <div className="bg-purple-100 dark:bg-purple-950/60 p-2 rounded-2xl">
+                            <Menu className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                           </div>
                           {menu.name}
                         </div>

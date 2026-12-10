@@ -1,0 +1,6 @@
+{
+  "name": "Roll Master Brasov - Ecran 2",
+  "version": "1.0.0",
+  "parameter": "content:https://smr.onl/msx/smbv2/launch.json",
+  "welcome": "none"
+}

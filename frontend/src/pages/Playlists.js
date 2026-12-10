@@ -553,7 +553,7 @@ export const Playlists = () => {
   // Drag & Drop state
   const [draggedPlaylistId, setDraggedPlaylistId] = useState(null);
   const [droppingOnScreenId, setDroppingOnScreenId] = useState(null);
-  const [showScreensPanel, setShowScreensPanel] = useState(true);
+  const [showScreensPanel, setShowScreensPanel] = useState(false);
   const [screenAssignOpen, setScreenAssignOpen] = useState(null); // playlist id with open dropdown
 
   // Screen zones (active content per screen)
@@ -1330,10 +1330,10 @@ export const Playlists = () => {
                               <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
                                 <input
                                   type="text"
-                                  placeholder="🔍 Caută locație..."
+                                  placeholder="Caută locație..."
                                   value={locationSearch}
                                   onChange={(e) => setLocationSearch(e.target.value)}
-                                  className="w-full text-xs p-1.5 border border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-1 focus:ring-brand-500 outline-none bg-white dark:bg-slate-900"
+                                  className="w-full text-base md:text-xs px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-full focus:ring-1 focus:ring-brand-500 outline-none bg-white dark:bg-slate-900"
                                 />
                               </div>
                               <div className="max-h-40 overflow-y-auto">
@@ -1407,7 +1407,7 @@ export const Playlists = () => {
                             </div>
 
                             {/* Right: Screens for selected location */}
-                            <div className="bg-slate-50/50">
+                            <div className="bg-slate-50/50 dark:bg-slate-900/50">
                               <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
                                 <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                   {selectedLocationForScreens
@@ -1901,6 +1901,30 @@ export const Playlists = () => {
 
               <div className="flex-1"></div>
 
+              <button
+                type="button"
+                data-testid="screens-panel-toggle"
+                aria-expanded={showScreensPanel}
+                aria-label={showScreensPanel ? "Ascunde panoul Ecrane" : "Arată panoul Ecrane"}
+                onClick={() => setShowScreensPanel((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-semibold transition-all shrink-0 ${
+                  showScreensPanel
+                    ? 'bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Monitor className={`w-3.5 h-3.5 shrink-0 ${showScreensPanel ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400'}`} />
+                <span>Ecrane</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-white/90 dark:bg-slate-900/90 text-[10px] font-bold tabular-nums text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700">
+                  {screens.length}
+                </span>
+                {showScreensPanel ? (
+                  <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                )}
+              </button>
+
               <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl flex border border-slate-200 dark:border-slate-700 shrink-0">
                 <button
                   onClick={() => setViewMode('grid')}
@@ -1933,34 +1957,55 @@ export const Playlists = () => {
             }}
           />
 
-          {/* Main content: Screens LEFT, Playlists RIGHT */}
-          <div className="flex gap-4">
+          {/* Main content: Screens LEFT (collapsible, closed by default), Playlists RIGHT */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start">
             {/* LEFT: Screens Panel */}
-            <div className="w-72 shrink-0">
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm sticky top-4">
-                <div className="p-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <Monitor className="w-4 h-4 text-brand-500" />
-                      <span className="text-sm font-bold text-slate-700 dark:text-slate-300">Ecrane</span>
-                      <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded-full font-bold">{screens.length}</span>
+            {showScreensPanel && (
+            <div data-testid="screens-panel" className="w-full lg:w-56 xl:w-60 shrink-0 relative">
+              <button
+                type="button"
+                data-testid="screens-panel-close"
+                aria-label="Restrânge panoul Ecrane"
+                onClick={() => setShowScreensPanel(false)}
+                className="hidden lg:flex absolute -right-3 top-5 w-6 h-6 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-full items-center justify-center shadow-md text-slate-500 dark:text-slate-400 hover:bg-brand-600 hover:border-brand-600 hover:text-white transition-colors z-20"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm lg:sticky lg:top-4">
+                <div className="p-2.5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Monitor className="w-4 h-4 text-brand-500 shrink-0" />
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate">Ecrane</span>
+                      <span className="text-[10px] tabular-nums bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded-full font-bold shrink-0">{screens.length}</span>
                     </div>
+                    <button
+                      type="button"
+                      aria-label="Închide panoul Ecrane"
+                      onClick={() => setShowScreensPanel(false)}
+                      className="lg:hidden w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   {/* Location filter */}
-                  <select
-                    value={screenLocationFilter}
-                    onChange={(e) => setScreenLocationFilter(e.target.value)}
-                    className="w-full text-xs border border-slate-200 dark:border-slate-700 rounded-2xl px-2 py-1.5 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 font-medium mb-2"
-                  >
-                    <option value="all">Toate locațiile</option>
-                    {locations
-                      .filter(loc => screens.some(s => s.location_id === loc.id))
-                      .map(loc => (
-                        <option key={loc.id} value={loc.id}>{loc.name}</option>
-                      ))}
-                  </select>
+                  <div>
+                    <Select value={screenLocationFilter} onValueChange={setScreenLocationFilter}>
+                      <SelectTrigger className="w-full h-8 text-xs rounded-full">
+                        <SelectValue placeholder="Toate locațiile" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Toate locațiile</SelectItem>
+                        {locations
+                          .filter(loc => screens.some(s => s.location_id === loc.id))
+                          .map(loc => (
+                            <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
-                <div className="p-2 max-h-[calc(100vh-280px)] overflow-y-auto space-y-3">
+                <div className="p-1.5 max-h-[calc(100vh-280px)] overflow-y-auto space-y-2.5">
                   {(() => {
                     const filteredLocations = locations.filter(loc => {
                       if (!screens.some(s => s.location_id === loc.id)) return false;
@@ -1975,9 +2020,9 @@ export const Playlists = () => {
                       if (locationScreens.length === 0) return null;
                       return (
                         <div key={location.id}>
-                          <div className="flex items-center gap-1.5 px-2 mb-1">
-                            <MapPin className="w-3 h-3 text-slate-400" />
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{location.name}</span>
+                          <div className="flex items-center gap-1 px-2 mb-1">
+                            <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">{location.name}</span>
                           </div>
                           <div className="space-y-1">
                             {locationScreens.map(screen => {
@@ -2000,40 +2045,44 @@ export const Playlists = () => {
                                     e.preventDefault();
                                     handleDropOnScreen(screen.id);
                                   }}
-                                  className={`p-2.5 rounded-2xl border-2 transition-all ${droppingOnScreenId === screen.id
+                                  className={`p-2 rounded-xl border-2 transition-all ${droppingOnScreenId === screen.id
                                     ? 'border-brand-400 bg-brand-50 scale-[1.02] shadow-lg'
                                     : draggedPlaylistId
                                       ? 'border-dashed border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800/50 hover:border-brand-300 hover:bg-brand-50/50'
-                                      : 'border-transparent bg-slate-50/50 hover:bg-slate-100/80'
+                                      : 'border-transparent bg-slate-50/60 hover:bg-slate-100/80 dark:bg-slate-800/40 dark:hover:bg-slate-800/70'
                                     }`}
                                 >
-                                  <div className="flex items-center gap-2">
-                                    <Monitor className={`w-5 h-5 shrink-0 ${droppingOnScreenId === screen.id ? 'text-brand-500' : 'text-slate-400'
+                                  <div className="flex items-center gap-1.5">
+                                    <Monitor className={`w-4 h-4 shrink-0 ${droppingOnScreenId === screen.id ? 'text-brand-500' : 'text-slate-400'
                                       }`} />
                                     <div className="flex-1 min-w-0">
-                                      <p className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate">{screen.name}</p>
+                                      <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300 truncate">{screen.name}</p>
                                       <div className="flex items-center gap-1">
-                                        <span className={`w-1.5 h-1.5 rounded-full ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                                        <span className={`w-1.5 h-1.5 rounded-full ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
                                         <span className="text-[9px] text-slate-400 uppercase font-bold">{screen.status || 'offline'}</span>
                                       </div>
                                     </div>
                                   </div>
                                   {activeName && (
-                                    <div className="mt-1.5 ml-7">
-                                      <span className="text-[10px] px-1.5 py-0.5 rounded-md font-bold truncate block"
-                                        style={{
-                                          backgroundColor: activePlaylist?.color ? `${activePlaylist.color}20` : '#f1f5f9',
-                                          color: activePlaylist?.color || '#64748b',
-                                          border: `1px solid ${activePlaylist?.color ? `${activePlaylist.color}40` : '#e2e8f0'}`
-                                        }}
+                                    <div className="mt-1 ml-5.5">
+                                      <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold truncate block border ${
+                                        activePlaylist?.color
+                                          ? ''
+                                          : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                      }`}
+                                        style={activePlaylist?.color ? {
+                                          backgroundColor: `${activePlaylist.color}22`,
+                                          color: activePlaylist.color,
+                                          borderColor: `${activePlaylist.color}45`
+                                        } : undefined}
                                       >
-                                        ▶ {activeName}
+                                        {activeName}
                                       </span>
                                     </div>
                                   )}
                                   {!activeName && zones.length === 0 && (
-                                    <div className="mt-1.5 ml-7">
-                                      <span className="text-[10px] text-slate-300 italic">Neatribuit</span>
+                                    <div className="mt-1 ml-5.5">
+                                      <span className="text-[10px] text-slate-400 dark:text-slate-500 italic">Neatribuit</span>
                                     </div>
                                   )}
                                 </div>
@@ -2047,9 +2096,10 @@ export const Playlists = () => {
                 </div>
               </div>
             </div>
+            )}
 
             {/* RIGHT: Playlists */}
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 w-full">
               {filteredPlaylists.length === 0 ? (
                 <div className="glass-card p-12 text-center" data-testid="no-playlists">
                   <ListIcon className="w-16 h-16 text-slate-300 mx-auto mb-4" />
@@ -2082,9 +2132,9 @@ export const Playlists = () => {
                           <th className="px-6 py-4 text-right">Acțiuni</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {filteredPlaylists.map((playlist) => (
-                          <tr key={playlist.id} className={`hover:bg-slate-50/50 transition-colors ${selectedPlaylists.includes(playlist.id) ? 'bg-brand-50/30' : ''}`}>
+                          <tr key={playlist.id} className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors ${selectedPlaylists.includes(playlist.id) ? 'bg-brand-50/30 dark:bg-brand-950/30' : ''}`}>
                             <td className="px-6 py-4">
                               <input
                                 type="checkbox"
@@ -2099,8 +2149,8 @@ export const Playlists = () => {
                                 const isAssignedToScreens = screens.some(s => isPlaylistOnScreen(playlist.id, s.id));
                                 const isActive = hasItems && isAssignedToScreens && playlist.status === 'active';
                                 return (
-                                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10px] font-bold uppercase tracking-wider ${isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200'}`}>
-                                    <div className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-50 dark:bg-slate-800/500'}`}></div>
+                                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10px] font-bold uppercase tracking-wider ${isActive ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200'}`}>
+                                    <div className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-500'}`}></div>
                                     {isActive ? 'Activ' : 'Inactiv'}
                                   </span>
                                 );
@@ -2151,7 +2201,7 @@ export const Playlists = () => {
                                   </span>
                                 )}
                                 {playlist.is_scheduled && (
-                                  <span className="text-[10px] text-brand-700 bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-md font-bold uppercase tracking-tighter flex items-center gap-1">
+                                  <span className="text-[10px] text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800/70 px-2 py-0.5 rounded-md font-bold uppercase tracking-tighter flex items-center gap-1">
                                     <CalendarIcon className="w-2.5 h-2.5" />
                                     Programat
                                   </span>
@@ -2197,14 +2247,14 @@ export const Playlists = () => {
                                 </button>
                                 <button
                                   onClick={() => handleEdit(playlist)}
-                                  className="p-2 hover:bg-white dark:bg-slate-900 border border-transparent hover:border-slate-200 dark:border-slate-700 rounded-full transition-all text-slate-500 dark:text-slate-400 hover:text-brand-600 shadow-sm hover:shadow"
+                                  className="p-2 hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 rounded-full transition-all text-slate-500 dark:text-slate-400 hover:text-brand-600 shadow-sm hover:shadow"
                                   title="Editează"
                                 >
                                   <Edit className="w-4 h-4" />
                                 </button>
                                 <button
                                   onClick={() => handleDelete(playlist.id)}
-                                  className="p-2 hover:bg-rose-50 border border-transparent hover:border-rose-100 rounded-full transition-all text-slate-400 hover:text-rose-600"
+                                  className="p-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-100 dark:hover:border-rose-900/50 rounded-full transition-all text-slate-400 hover:text-rose-600"
                                   title="Șterge"
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -2228,7 +2278,7 @@ export const Playlists = () => {
                           <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{getLocationName(locationKey === '__none__' ? null : locationKey)}</span>
                           <span className="text-[10px] font-bold text-white bg-brand-500 px-2 py-0.5 rounded-full">{groupPlaylists.length}</span>
                         </div>
-                        <div className="flex-1 h-px bg-gradient-to-r from-slate-200 to-transparent"></div>
+                        <div className="flex-1 h-px bg-gradient-to-r from-slate-200 dark:from-slate-700 to-transparent"></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {groupPlaylists.map((playlist) => {
@@ -2392,23 +2442,21 @@ export const Playlists = () => {
                                 </div>
 
                                 {playlist.is_scheduled && (
-                                  <div className="flex flex-col gap-1.5 text-xs p-2.5 rounded-2xl border transition-all"
+                                  <div className="flex flex-col gap-1.5 text-xs p-2.5 rounded-2xl border transition-all text-slate-800 dark:text-slate-100"
                                     style={{
-                                      backgroundColor: `${playlist.color || '#EF4444'}15`,
-                                      borderColor: `${playlist.color || '#EF4444'}30`,
-                                      color: playlist.color || '#1e1b4b'
+                                      backgroundColor: `${playlist.color || '#EF4444'}18`,
+                                      borderColor: `${playlist.color || '#EF4444'}38`,
                                     }}>
-                                    <div className="flex items-center gap-2 font-black">
-                                      <CalendarIcon className="w-3.5 h-3.5 opacity-80" />
-                                      <span>
+                                    <div className="flex items-center gap-2 font-bold">
+                                      <CalendarIcon className="w-3.5 h-3.5 shrink-0" style={{ color: playlist.color || '#EF4444' }} />
+                                      <span className="tabular-nums">
                                         {playlist.start_at ? format(new Date(playlist.start_at), 'dd MMM HH:mm', { locale: ro }) : 'Acum'}
                                         {' - '}
                                         {playlist.end_at ? format(new Date(playlist.end_at), 'dd MMM HH:mm', { locale: ro }) : '∞'}
                                       </span>
                                     </div>
-                                    {timeInfo && <div className="text-[10px] pl-5 font-bold opacity-90">{timeInfo}</div>}
+                                    {timeInfo && <div className="text-[10px] pl-5 font-bold opacity-95">{timeInfo}</div>}
                                   </div>
-
                                 )}
                               </div>
 
@@ -2426,12 +2474,13 @@ export const Playlists = () => {
                                   </Button>
                                   <Button
                                     variant="ghost"
-                                    size="sm"
+                                    size="icon"
                                     onClick={() => handleDuplicate(playlist)}
-                                    className="h-8 px-2 text-white/80 hover:text-white hover:bg-white/20 dark:bg-slate-900/20 text-xs"
+                                    title="Duplică playlist"
+                                    aria-label="Duplică playlist"
+                                    className="h-9 w-9 rounded-full text-white/85 hover:text-white hover:bg-white/20"
                                   >
-                                    <Copy className="w-3.5 h-3.5 mr-1.5" />
-                                    Duplică
+                                    <Copy className="w-4 h-4" />
                                   </Button>
                                 </div>
                               </div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { Shuffle, Tv, Image as ImageIcon, Film, Type, Edit, ChevronUp, ChevronDown } from 'lucide-react';
+import { Shuffle, Tv, Image as ImageIcon, Film, Type, Edit, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
 import api from '../utils/api';
 import { toast } from 'sonner';
 import { Button } from '../components/ui/button';
@@ -403,7 +403,7 @@ export const ScreenSync = () => {
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap gap-1 max-w-md">
-                            {group.screen_names.map((name, i) => (
+                            {(group.screen_names || []).map((name, i) => (
                               <span key={i} className="inline-flex items-center px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs border border-slate-200 dark:border-slate-700">
                                 <Tv className="w-3 h-3 mr-1 opacity-50" />
                                 {name}
@@ -426,20 +426,23 @@ export const ScreenSync = () => {
                           <div className="flex items-center justify-end gap-2">
                             <Button
                               variant="outline"
-                              size="sm"
+                              size="icon"
                               onClick={() => openEditGroup(group)}
-                              className="h-8 gap-1"
+                              title="Editează grupul"
+                              aria-label="Editează grupul"
+                              className="h-9 w-9 rounded-full"
                             >
-                              <Edit className="w-3 h-3" />
-                              Edit
+                              <Edit className="w-4 h-4" />
                             </Button>
                             <Button
                               variant="destructive"
-                              size="sm"
+                              size="icon"
                               onClick={() => setDeleteGroupId(group.id)}
-                              className="h-8 gap-1 bg-white dark:bg-slate-900 text-rose-600 border border-rose-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 shadow-sm"
+                              title="Oprește sincronizarea"
+                              aria-label="Oprește sincronizarea"
+                              className="h-9 w-9 rounded-full bg-white dark:bg-slate-900 text-rose-600 border border-rose-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 shadow-sm"
                             >
-                              Oprește
+                              <Trash2 className="w-4 h-4" />
                             </Button>
                           </div>
                         </td>
@@ -658,7 +661,7 @@ export const ScreenSync = () => {
                               />
                             )}
 
-                            <div className="absolute inset-0 flex items-center justify-center text-slate-100/30 text-[10px] font-mono tracking-widest z-0 -rotate-12">
+                            <div className="absolute inset-0 flex items-center justify-center text-slate-100/30 text-[10px] font-semibold tabular-nums tracking-widest z-0 -rotate-12">
                               {`VIDEO WALL (${cols}x${rows})`}
                             </div>
                             <div

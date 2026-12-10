@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { X, Tv } from 'lucide-react';
 
 export const ScreenSimulation = ({ screenIds, screens, onClose }) => {
     const [loading, setLoading] = useState(false);
@@ -45,7 +45,7 @@ export const ScreenSimulation = ({ screenIds, screens, onClose }) => {
 
             {selectedScreens.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-white/60 gap-3">
-                    <div className="text-6xl">📺</div>
+                    <Tv className="w-14 h-14 text-white/40" />
                     <p className="text-lg">Niciun ecran selectat</p>
                     <p className="text-sm text-white/40">Selectează ecrane pentru a vedea simularea</p>
                 </div>

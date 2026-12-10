@@ -324,9 +324,9 @@ export const Products = () => {
                       <th className="px-6 py-4 text-right">Acțiuni</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {products.map(product => (
-                      <tr key={product.id} className="hover:bg-slate-50/50">
+                      <tr key={product.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
                         <td className="px-6 py-4 font-medium text-slate-800 dark:text-slate-200">
                            <div className="flex items-center gap-3">
                              {product.image_url ? (
@@ -343,8 +343,10 @@ export const Products = () => {
                         </td>
                         <td className="px-6 py-4 font-bold text-brand-600">{product.price} {product.currency}</td>
                         <td className="px-6 py-4 text-right">
-                          <button onClick={() => handleEdit(product)} className="p-2 text-slate-400 hover:text-brand-600"><Edit className="w-4 h-4" /></button>
-                          <button onClick={() => handleDelete(product.id)} className="p-2 text-slate-400 hover:text-rose-600"><Trash2 className="w-4 h-4" /></button>
+                          <div className="inline-flex items-center gap-1">
+                            <button type="button" onClick={() => handleEdit(product)} title="Editează produs" aria-label="Editează produs" className="w-10 h-10 md:w-8 md:h-8 inline-flex items-center justify-center rounded-full text-slate-500 hover:bg-brand-50 hover:text-brand-600 transition-colors"><Edit className="w-4 h-4" /></button>
+                            <button type="button" onClick={() => handleDelete(product.id)} title="Șterge produs" aria-label="Șterge produs" className="w-10 h-10 md:w-8 md:h-8 inline-flex items-center justify-center rounded-full text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -364,9 +366,9 @@ export const Products = () => {
                     </h3>
                     <div className="flex items-center justify-between mt-4">
                       <span className="text-2xl font-bold text-brand-600">{product.price} {product.currency}</span>
-                      <div className="flex gap-1">
-                        <button onClick={() => handleEdit(product)} className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 rounded-full text-slate-600 dark:text-slate-400"><Edit className="w-4 h-4" /></button>
-                        <button onClick={() => handleDelete(product.id)} className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 rounded-full text-slate-600 dark:text-slate-400"><Trash2 className="w-4 h-4" /></button>
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => handleEdit(product)} title="Editează produs" aria-label="Editează produs" className="w-11 h-11 md:w-9 md:h-9 inline-flex items-center justify-center bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 rounded-full text-slate-600 dark:text-slate-400 hover:text-brand-600 transition-colors"><Edit className="w-4 h-4" /></button>
+                        <button type="button" onClick={() => handleDelete(product.id)} title="Șterge produs" aria-label="Șterge produs" className="w-11 h-11 md:w-9 md:h-9 inline-flex items-center justify-center bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 rounded-full text-slate-600 dark:text-slate-400 hover:text-rose-600 transition-colors"><Trash2 className="w-4 h-4" /></button>
                       </div>
                     </div>
                   </div>

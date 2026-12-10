@@ -1,19 +1,58 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Manrope:wght@400;500;600;700;800;900&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+html {
+    color-scheme: light;
+}
+
+html.dark {
+    color-scheme: dark;
+}
+
 body {
     margin: 0;
-    font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     @apply bg-slate-50 dark:bg-slate-950;
 }
 
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+html.dark * {
+    scrollbar-color: rgba(71, 85, 105, 0.7) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.45);
+    border-radius: 9999px;
+}
+
+html.dark *::-webkit-scrollbar-thumb {
+    background-color: rgba(71, 85, 105, 0.7);
+}
+
 code {
-    font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.font-mono {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif !important;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Glass utility class */
@@ -169,7 +208,17 @@ html.dark[data-theme="purple"] .dark\:border-slate-800 {
     h4,
     h5,
     h6 {
-        font-family: 'Outfit', sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+        letter-spacing: -0.02em;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 }
 
@@ -203,54 +252,67 @@ html.dark[data-theme="purple"] .dark\:border-slate-800 {
 /* THEME SYSTEM (macOS Tahoe UI Rules) */
 :root {
     /* Default RED Theme */
-    --brand-50: #fef2f2;
-    --brand-100: #fee2e2;
-    --brand-200: #fecaca;
-    --brand-300: #fca5a5;
-    --brand-400: #f87171;
-    --brand-500: #ef4444;
-    --brand-600: #dc2626;
-    --brand-700: #b91c1c;
-    --brand-800: #991b1b;
-    --brand-900: #7f1d1d;
+    --brand-50: #fef2f2; --brand-rgb-50: 254 242 242;
+    --brand-100: #fee2e2; --brand-rgb-100: 254 226 226;
+    --brand-200: #fecaca; --brand-rgb-200: 254 202 202;
+    --brand-300: #fca5a5; --brand-rgb-300: 252 165 165;
+    --brand-400: #f87171; --brand-rgb-400: 248 113 113;
+    --brand-500: #ef4444; --brand-rgb-500: 239 68 68;
+    --brand-600: #dc2626; --brand-rgb-600: 220 38 38;
+    --brand-700: #b91c1c; --brand-rgb-700: 185 28 28;
+    --brand-800: #991b1b; --brand-rgb-800: 153 27 27;
+    --brand-900: #7f1d1d; --brand-rgb-900: 127 29 29;
+    --brand-950: #450a0a; --brand-rgb-950: 69 10 10;
 }
 
 [data-theme="blue"] {
-    --brand-50: #eff6ff;
-    --brand-100: #dbeafe;
-    --brand-200: #bfdbfe;
-    --brand-300: #93c5fd;
-    --brand-400: #60a5fa;
-    --brand-500: #3b82f6;
-    --brand-600: #2563eb;
-    --brand-700: #1d4ed8;
-    --brand-800: #1e40af;
-    --brand-900: #1e3a8a;
+    --brand-50: #eff6ff; --brand-rgb-50: 239 246 255;
+    --brand-100: #dbeafe; --brand-rgb-100: 219 234 254;
+    --brand-200: #bfdbfe; --brand-rgb-200: 191 219 254;
+    --brand-300: #93c5fd; --brand-rgb-300: 147 197 253;
+    --brand-400: #60a5fa; --brand-rgb-400: 96 165 250;
+    --brand-500: #3b82f6; --brand-rgb-500: 59 130 246;
+    --brand-600: #2563eb; --brand-rgb-600: 37 99 235;
+    --brand-700: #1d4ed8; --brand-rgb-700: 29 78 216;
+    --brand-800: #1e40af; --brand-rgb-800: 30 64 175;
+    --brand-900: #1e3a8a; --brand-rgb-900: 30 58 138;
+    --brand-950: #172554; --brand-rgb-950: 23 37 84;
 }
 
 [data-theme="green"] {
-    --brand-50: #f0fdf4;
-    --brand-100: #dcfce7;
-    --brand-200: #bbf7d0;
-    --brand-300: #86efac;
-    --brand-400: #4ade80;
-    --brand-500: #22c55e;
-    --brand-600: #16a34a;
-    --brand-700: #15803d;
-    --brand-800: #166534;
-    --brand-900: #14532d;
+    --brand-50: #f0fdf4; --brand-rgb-50: 240 253 244;
+    --brand-100: #dcfce7; --brand-rgb-100: 220 252 231;
+    --brand-200: #bbf7d0; --brand-rgb-200: 187 247 208;
+    --brand-300: #86efac; --brand-rgb-300: 134 239 172;
+    --brand-400: #4ade80; --brand-rgb-400: 74 222 128;
+    --brand-500: #22c55e; --brand-rgb-500: 34 197 94;
+    --brand-600: #16a34a; --brand-rgb-600: 22 163 74;
+    --brand-700: #15803d; --brand-rgb-700: 21 128 61;
+    --brand-800: #166534; --brand-rgb-800: 22 101 52;
+    --brand-900: #14532d; --brand-rgb-900: 20 83 45;
+    --brand-950: #052e16; --brand-rgb-950: 5 46 22;
 }
 
 [data-theme="purple"] {
-    --brand-50: #f5f3ff;
-    --brand-100: #ede9fe;
-    --brand-200: #ddd6fe;
-    --brand-300: #c4b5fd;
-    --brand-400: #a78bfa;
-    --brand-500: #7c3aed;
-    --brand-600: #6d28d9;
-    --brand-700: #5b21b6;
-    --brand-800: #4c1d95;
-    --brand-900: #2e1065;
+    --brand-50: #f5f3ff; --brand-rgb-50: 245 243 255;
+    --brand-100: #ede9fe; --brand-rgb-100: 237 233 254;
+    --brand-200: #ddd6fe; --brand-rgb-200: 221 214 254;
+    --brand-300: #c4b5fd; --brand-rgb-300: 196 181 253;
+    --brand-400: #a78bfa; --brand-rgb-400: 167 139 250;
+    --brand-500: #7c3aed; --brand-rgb-500: 124 58 237;
+    --brand-600: #6d28d9; --brand-rgb-600: 109 40 217;
+    --brand-700: #5b21b6; --brand-rgb-700: 91 33 182;
+    --brand-800: #4c1d95; --brand-rgb-800: 76 29 149;
+    --brand-900: #2e1065; --brand-rgb-900: 46 16 101;
+    --brand-950: #1e0b45; --brand-rgb-950: 30 11 69;
+}
+
+/* Prevent iOS Safari automatic zoom on focused mobile inputs (<16px) */
+@media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    textarea,
+    select {
+        font-size: max(16px, 1rem) !important;
+    }
 }
 

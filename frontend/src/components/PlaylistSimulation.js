@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { X, Tv } from 'lucide-react';
 import api from '../utils/api';
 
 export const PlaylistSimulation = ({ playlistIds, playlists, onClose }) => {
@@ -95,7 +95,7 @@ export const PlaylistSimulation = ({ playlistIds, playlists, onClose }) => {
 
             {screens.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-white/60 gap-3">
-                    <div className="text-6xl">📺</div>
+                    <Tv className="w-14 h-14 text-white/40" />
                     <p className="text-lg">Niciun ecran nu are aceste playlist-uri atribuite</p>
                     <p className="text-sm text-white/40">Atribuie playlist-urile la ecrane pentru a vedea simularea</p>
                 </div>

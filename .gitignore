@@ -105,4 +105,5 @@ verify_*.py
 !frontend/public/favicon.png
 !frontend/public/logo-sushimaster.png
 *.mp4
+!frontend/public/keepalive-bv.mp4
 backend/uploads/

@@ -1,0 +1,29 @@
+{
+  "type": "pages",
+  "headline": "Brașov — Ecran 3 (smbv3)",
+  "action": "link:https://smr.onl/display/smbv3",
+  "pages": [
+    {
+      "items": [
+        {
+          "type": "default",
+          "layout": "0,0,4,3",
+          "color": "msx-glass",
+          "icon": "msx-white-soft:tv",
+          "title": "Pornește Ecran 3 (Web Live)",
+          "titleFooter": "Efecte + Sincronizare + Heartbeat",
+          "action": "link:https://smr.onl/display/smbv3"
+        },
+        {
+          "type": "default",
+          "layout": "4,0,4,3",
+          "color": "msx-glass",
+          "icon": "msx-white-soft:slideshow",
+          "title": "Slideshow Nativ MSX (Rezervă)",
+          "titleFooter": "Rulează nativ în playerul MSX",
+          "action": "slideshow:https://tv-screen-emer.onrender.com/api/msx/slideshow/smbv3"
+        }
+      ]
+    }
+  ]
+}

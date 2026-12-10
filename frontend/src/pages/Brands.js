@@ -253,9 +253,9 @@ export const Brands = () => {
                                         <th className="px-6 py-4 text-right">{isAdmin() && 'Acțiuni'}</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                     {brands.map((brand) => (
-                                        <tr key={brand.id} className="hover:bg-slate-50/50 transition-colors">
+                                        <tr key={brand.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
                                             <td className="px-6 py-4 font-medium text-slate-800 dark:text-slate-200">
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-10 h-10 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-center bg-white dark:bg-slate-900 overflow-hidden shadow-sm">

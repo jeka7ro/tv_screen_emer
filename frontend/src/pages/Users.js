@@ -490,17 +490,17 @@ export const Users = () => {
                       </td>
                       <td className="py-4 px-5">
                         {u.is_super_admin ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-100 text-amber-700 text-sm font-medium rounded-full">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-sm font-medium rounded-full">
                             <Shield className="w-3.5 h-3.5" />
                             Super Admin
                           </span>
                         ) : u.role === 'admin' ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-indigo-100 text-indigo-700 text-sm font-medium rounded-full">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-sm font-medium rounded-full">
                             <Shield className="w-3.5 h-3.5" />
                             Admin
                           </span>
                         ) : u.role === 'manager' ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-100 text-blue-700 text-sm font-medium rounded-full">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-sm font-medium rounded-full">
                             <User className="w-3.5 h-3.5" />
                             Manager
                           </span>
@@ -527,12 +527,12 @@ export const Users = () => {
                       </td>
                       <td className="py-4 px-5">
                         {u.status === 'suspended' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 text-brand-700 text-xs font-medium rounded-full">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-medium rounded-full">
                             <Ban className="w-3 h-3" />
                             Suspendat
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-100 text-emerald-700 text-xs font-medium rounded-full">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-medium rounded-full">
                             <CheckCircle className="w-3 h-3" />
                             Activ
                           </span>
@@ -601,17 +601,17 @@ export const Users = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-1.5 mb-5">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-brand-50 text-brand-700 text-xs font-semibold rounded-full border border-brand-200">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-semibold rounded-full border border-brand-200 dark:border-brand-800/70">
                     <Building2 className="w-3 h-3 text-brand-500" />
                     {u.organization_name || (organizations.find(o => o.id === u.organization_id)?.name || u.organization_id || 'Sushi Master')}
                   </span>
                   {u.is_super_admin ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-100 text-amber-700 text-xs font-medium rounded-full border border-amber-200">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-xs font-medium rounded-full border border-amber-200 dark:border-amber-800/70">
                       <Shield className="w-3 h-3" />
                       Super Admin
                     </span>
                   ) : u.role === 'admin' ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-indigo-100 text-indigo-700 text-xs font-medium rounded-full border border-indigo-200">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-medium rounded-full border border-indigo-200 dark:border-indigo-800/70">
                       <Shield className="w-3 h-3" />
                       Admin
                     </span>
@@ -653,41 +653,49 @@ export const Users = () => {
                   </div>
                 </div>
 
-                <div className="w-full grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div className="w-full grid grid-cols-4 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
                   <button
+                    type="button"
                     onClick={() => {
                       setSelectedUser(u);
                       setShowPasswordDialog(true);
                     }}
-                    className="flex flex-col items-center gap-1 p-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50 rounded-2xl transition-colors text-slate-500 dark:text-slate-400 hover:text-indigo-600"
+                    title="Schimbă parola"
+                    aria-label="Schimbă parola"
+                    className="flex items-center justify-center min-h-[44px] md:min-h-[36px] p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors text-slate-500 dark:text-slate-400 hover:text-indigo-600"
                   >
                     <Key className="w-4 h-4" />
-                    <span className="text-[10px] font-medium">Parolă</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleEditClick(u)}
-                    className="flex flex-col items-center gap-1 p-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50 rounded-2xl transition-colors text-slate-500 dark:text-slate-400 hover:text-indigo-600"
+                    title="Editează utilizator"
+                    aria-label="Editează utilizator"
+                    className="flex items-center justify-center min-h-[44px] md:min-h-[36px] p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors text-slate-500 dark:text-slate-400 hover:text-indigo-600"
                   >
                     <Edit className="w-4 h-4" />
-                    <span className="text-[10px] font-medium">Editează</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleUpdateStatus(u.id, u.status)}
-                    className={`flex flex-col items-center gap-1 p-2 rounded-2xl transition-colors ${u.status === 'active'
+                    title={u.status === 'active' ? 'Suspendă utilizator' : 'Activează utilizator'}
+                    aria-label={u.status === 'active' ? 'Suspendă utilizator' : 'Activează utilizator'}
+                    className={`flex items-center justify-center min-h-[44px] md:min-h-[36px] p-2 rounded-full transition-colors ${u.status === 'active'
                       ? 'hover:bg-amber-50 text-slate-500 dark:text-slate-400 hover:text-amber-600'
                       : 'hover:bg-emerald-50 text-slate-500 dark:text-slate-400 hover:text-emerald-600'
                       }`}
                   >
                     {u.status === 'active' ? <Ban className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
-                    <span className="text-[10px] font-medium">{u.status === 'active' ? 'Suspendă' : 'Activ'}</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleDeleteUser(u.id)}
-                    className="flex flex-col items-center gap-1 p-2 hover:bg-brand-50 rounded-2xl transition-colors text-slate-500 dark:text-slate-400 hover:text-brand-600"
+                    title="Șterge utilizator"
+                    aria-label="Șterge utilizator"
+                    className="flex items-center justify-center min-h-[44px] md:min-h-[36px] p-2 hover:bg-brand-50 rounded-full transition-colors text-slate-500 dark:text-slate-400 hover:text-brand-600"
                     disabled={u.is_super_admin && users.filter(usr => usr.is_super_admin).length === 1}
                   >
                     <Trash2 className="w-4 h-4" />
-                    <span className="text-[10px] font-medium">Șterge</span>
                   </button>
                 </div>
               </div>

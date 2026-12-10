@@ -13,6 +13,12 @@ export const AuthProvider = ({ children }) => {
   const tenantOrgId = getTenantOrgId();
 
   const [selectedOrgId, setSelectedOrgIdState] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('user') || 'null');
+      if (saved && !saved.is_super_admin) {
+        return saved.organization_id || 'default_sushimaster';
+      }
+    } catch (e) {}
     if (isTenantPortal) {
       return tenantOrgId;
     }
@@ -30,8 +36,14 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const selectOrganization = (orgId) => {
-    if (isTenantPortal) {
+  const selectOrganization = (orgId, forceForNonSuperAdmin = false) => {
+    if (user && !user.is_super_admin && !forceForNonSuperAdmin) {
+      const lockedOrg = user.organization_id || 'default_sushimaster';
+      setSelectedOrgIdState(lockedOrg);
+      localStorage.setItem('selected_organization_id', lockedOrg);
+      return;
+    }
+    if (isTenantPortal && (!user || user.is_super_admin)) {
       setSelectedOrgIdState(tenantOrgId);
       return;
     }
@@ -59,12 +71,16 @@ export const AuthProvider = ({ children }) => {
           localStorage.setItem('user', JSON.stringify(freshUser));
           if (freshUser.is_super_admin) {
             if (isTenantPortal) {
-              selectOrganization(tenantOrgId);
+              selectOrganization(tenantOrgId, true);
+              refreshOrganizations();
             } else {
               refreshOrganizations();
             }
           } else {
-            selectOrganization(freshUser.organization_id || 'default_sushimaster');
+            const lockedOrg = freshUser.organization_id || 'default_sushimaster';
+            setSelectedOrgIdState(lockedOrg);
+            localStorage.setItem('selected_organization_id', lockedOrg);
+            refreshOrganizations();
           }
         })
         .catch(() => {
@@ -84,12 +100,16 @@ export const AuthProvider = ({ children }) => {
     setUser(user);
     if (user.is_super_admin) {
       if (isTenantPortal) {
-        selectOrganization(tenantOrgId);
+        selectOrganization(tenantOrgId, true);
+        refreshOrganizations();
       } else {
         refreshOrganizations();
       }
     } else {
-      selectOrganization(user.organization_id || 'default_sushimaster');
+      const lockedOrg = user.organization_id || 'default_sushimaster';
+      setSelectedOrgIdState(lockedOrg);
+      localStorage.setItem('selected_organization_id', lockedOrg);
+      refreshOrganizations();
     }
     return user;
   };
@@ -102,12 +122,16 @@ export const AuthProvider = ({ children }) => {
     setUser(user);
     if (user.is_super_admin) {
       if (isTenantPortal) {
-        selectOrganization(tenantOrgId);
+        selectOrganization(tenantOrgId, true);
+        refreshOrganizations();
       } else {
         refreshOrganizations();
       }
     } else {
-      selectOrganization(user.organization_id || 'default_sushimaster');
+      const lockedOrg = user.organization_id || 'default_sushimaster';
+      setSelectedOrgIdState(lockedOrg);
+      localStorage.setItem('selected_organization_id', lockedOrg);
+      refreshOrganizations();
     }
     return user;
   };
@@ -116,6 +140,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('selected_organization_id');
+    setOrganizations([]);
     setUser(null);
   };
 
@@ -132,7 +157,7 @@ export const AuthProvider = ({ children }) => {
       isSuperAdmin,
       isAdmin,
       organizations,
-      selectedOrgId: isTenantPortal ? tenantOrgId : selectedOrgId,
+      selectedOrgId: (user && !user.is_super_admin) ? (user.organization_id || 'default_sushimaster') : (isTenantPortal ? tenantOrgId : selectedOrgId),
       selectOrganization,
       refreshOrganizations,
       isTenantPortal,

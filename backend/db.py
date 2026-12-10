@@ -106,6 +106,8 @@ async def init_db() -> None:
     
     attempts = 3
     last_error = None
+    pool_max = max(3, int(os.environ.get("DB_POOL_MAX_SIZE", "10")))
+    stmt_cache = 0 if port == 6543 else 100
     for i in range(attempts):
         logger.info(f"Connection attempt {i+1}/{attempts}...")
         try:
@@ -117,11 +119,11 @@ async def init_db() -> None:
                 port=port,
                 database=database,
                 ssl=ssl_mode if ssl_mode != "disable" else None,
-                min_size=1, 
-                max_size=15,
+                min_size=1,
+                max_size=pool_max,
                 command_timeout=20,
                 timeout=15,
-                statement_cache_size=100  # Enable statement caching for performance
+                statement_cache_size=stmt_cache
             )
             logger.info("Database connection established successfully via parameters.")
             break
@@ -136,7 +138,13 @@ async def init_db() -> None:
                 # Last resort: try the raw URL
                 try:
                     logger.info("Attempting connection via raw DATABASE_URL string...")
-                    pool = await asyncpg.create_pool(url, min_size=1, max_size=15, command_timeout=20)
+                    pool = await asyncpg.create_pool(
+                        url,
+                        min_size=1,
+                        max_size=pool_max,
+                        command_timeout=20,
+                        statement_cache_size=stmt_cache,
+                    )
                     logger.info("Database connection established successfully via URL string.")
                     break
                 except Exception as final_e:
@@ -159,7 +167,7 @@ async def init_db() -> None:
     await pool.execute("""
         INSERT INTO organizations (id, name) 
         VALUES ('default_sushimaster', 'Sushi Master') 
-        ON CONFLICT (name) DO NOTHING;
+        ON CONFLICT DO NOTHING;
     """)
 
     await pool.execute("""
@@ -338,18 +346,24 @@ async def _execute_many(q: str, *a: Any) -> str:
 
 # ---------- organizations ----------
 
+_ORG_SELECT_SQL = """
+    SELECT o.*,
+           (SELECT count(*)::int FROM users u WHERE u.organization_id = o.id) as users_count,
+           (SELECT count(*)::int FROM screens s WHERE s.organization_id = o.id) as screens_count,
+           (SELECT count(*)::int FROM locations l WHERE l.organization_id = o.id) as locations_count,
+           (SELECT b.logo_url FROM brands b
+            WHERE b.organization_id = o.id
+              AND b.logo_url IS NOT NULL AND b.logo_url <> ''
+            ORDER BY (lower(b.name) = lower(o.name)) DESC, b.created_at ASC
+            LIMIT 1) as logo_url
+    FROM organizations o
+"""
+
 async def organizations_list() -> List[Dict[str, Any]]:
-    return await _fetch_all("""
-        SELECT o.*,
-               (SELECT count(*)::int FROM users u WHERE u.organization_id = o.id) as users_count,
-               (SELECT count(*)::int FROM screens s WHERE s.organization_id = o.id) as screens_count,
-               (SELECT count(*)::int FROM locations l WHERE l.organization_id = o.id) as locations_count
-        FROM organizations o
-        ORDER BY o.created_at ASC
-    """)
+    return await _fetch_all(f"{_ORG_SELECT_SQL} ORDER BY o.created_at ASC")
 
 async def organization_get(org_id: str) -> Optional[Dict[str, Any]]:
-    return await _fetch_one("SELECT * FROM organizations WHERE id = $1", org_id)
+    return await _fetch_one(f"{_ORG_SELECT_SQL} WHERE o.id = $1", org_id)
 
 async def organization_create(row: Dict[str, Any]) -> None:
     await _execute(
@@ -778,24 +792,34 @@ async def content_delete(id: str) -> bool:
     return "DELETE 1" in res
 
 
-async def content_get_usage(content_id: str) -> Dict[str, List[Dict[str, Any]]]:
+async def content_get_usage(content_id: str, org_id: Optional[str] = None) -> Dict[str, List[Dict[str, Any]]]:
     """Check if content is used in screens or playlists"""
-    # Check screens (screen_zones)
-    screens = await _fetch_all("""
-        SELECT s.id, s.name, sz.zone_id 
-        FROM screens s
-        JOIN screen_zones sz ON s.id = sz.screen_id
-        WHERE sz.content_id = $1
-    """, content_id)
-    
-    # Check playlists
-    # JSONB search for content_id in items array
-    playlists = await _fetch_all("""
-        SELECT id, name 
-        FROM playlists,
-        jsonb_array_elements(items) as item
-        WHERE item->>'content_id' = $1
-    """, content_id)
+    if org_id:
+        screens = await _fetch_all("""
+            SELECT s.id, s.name, sz.zone_id 
+            FROM screens s
+            JOIN screen_zones sz ON s.id = sz.screen_id
+            WHERE sz.content_id = $1 AND s.organization_id = $2
+        """, content_id, org_id)
+        playlists = await _fetch_all("""
+            SELECT id, name 
+            FROM playlists,
+            jsonb_array_elements(items) as item
+            WHERE item->>'content_id' = $1 AND organization_id = $2
+        """, content_id, org_id)
+    else:
+        screens = await _fetch_all("""
+            SELECT s.id, s.name, sz.zone_id 
+            FROM screens s
+            JOIN screen_zones sz ON s.id = sz.screen_id
+            WHERE sz.content_id = $1
+        """, content_id)
+        playlists = await _fetch_all("""
+            SELECT id, name 
+            FROM playlists,
+            jsonb_array_elements(items) as item
+            WHERE item->>'content_id' = $1
+        """, content_id)
     
     # Deduplicate playlists since jsonb_array_elements might return multiple rows per playlist
     unique_playlists = []
@@ -1000,7 +1024,9 @@ async def product_get(id: str) -> Optional[Dict[str, Any]]:
     return await _fetch_one("SELECT * FROM products WHERE id = $1", id)
 
 
-async def product_get_by_name(name: str) -> Optional[Dict[str, Any]]:
+async def product_get_by_name(name: str, org_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    if org_id:
+        return await _fetch_one("SELECT * FROM products WHERE name = $1 AND organization_id = $2", name, org_id)
     return await _fetch_one("SELECT * FROM products WHERE name = $1", name)
 
 
@@ -1045,8 +1071,9 @@ async def product_update(id: str, data: Dict[str, Any]) -> None:
 
 
 async def product_upsert_by_name(row: Dict[str, Any]) -> None:
-    """Insert or update by name (import-batch)."""
-    existing = await product_get_by_name(row["name"])
+    """Insert or update by name (scoped strictly by organization_id)."""
+    org_id = row.get("organization_id", "default_sushimaster")
+    existing = await product_get_by_name(row["name"], org_id=org_id)
     if existing:
         await product_update(existing["id"], row)
     else:
@@ -1120,6 +1147,10 @@ async def digital_menu_delete(id: str) -> bool:
 
 async def screen_zones_list(screen_id: str) -> List[Dict[str, Any]]:
     return await _fetch_all("SELECT * FROM screen_zones WHERE screen_id = $1", screen_id)
+
+
+async def screen_zone_get(id: str) -> Optional[Dict[str, Any]]:
+    return await _fetch_one("SELECT * FROM screen_zones WHERE id = $1", id)
 
 
 async def screen_zones_for_screens(screen_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
@@ -1283,6 +1314,10 @@ async def audio_track_insert(row: Dict[str, Any]) -> None:
 
 async def audio_tracks_by_playlist(playlist_id: str) -> List[Dict[str, Any]]:
     return await _fetch_all("SELECT * FROM audio_tracks WHERE playlist_id = $1 ORDER BY position ASC, created_at ASC", playlist_id)
+
+
+async def audio_track_get(id: str) -> Optional[Dict[str, Any]]:
+    return await _fetch_one("SELECT * FROM audio_tracks WHERE id = $1", id)
 
 
 async def audio_track_delete(id: str) -> bool:
@@ -1565,8 +1600,8 @@ async def billing_config_upsert(data: Dict[str, Any]) -> None:
     )
 
 
-async def billing_summary(date_from: Optional[datetime] = None, date_to: Optional[datetime] = None) -> List[Dict[str, Any]]:
-    """Get screen counts per location for billing purposes, optionally filtered by date range.
+async def billing_summary(date_from: Optional[datetime] = None, date_to: Optional[datetime] = None, org_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Get screen counts per location for billing purposes, optionally filtered by date range and org_id.
     A screen counts if it was created before date_to (existed during the period).
     """
     conditions = []
@@ -1582,6 +1617,10 @@ async def billing_summary(date_from: Optional[datetime] = None, date_to: Optiona
         idx += 1
 
     screen_where = (" AND " + " AND ".join(conditions)) if conditions else ""
+    loc_where = ""
+    if org_id:
+        loc_where = f"WHERE l.organization_id = ${idx}"
+        params.append(org_id)
 
     query = f"""
         SELECT
@@ -1593,6 +1632,7 @@ async def billing_summary(date_from: Optional[datetime] = None, date_to: Optiona
             MIN(s.created_at) FILTER (WHERE s.id IS NOT NULL{screen_where}) AS first_screen_date
         FROM locations l
         LEFT JOIN screens s ON s.location_id = l.id
+        {loc_where}
         GROUP BY l.id, l.name, l.city
         ORDER BY l.city ASC, l.name ASC
     """

@@ -20,12 +20,23 @@ api.interceptors.request.use((config) => {
     config.headers['X-Tenant-Subdomain'] = tenantSub;
   }
 
-  if (isTenantPortalMode()) {
+  let parsedUser = null;
+  try {
+    const rawUser = localStorage.getItem('user');
+    parsedUser = rawUser ? JSON.parse(rawUser) : null;
+  } catch (e) {
+    parsedUser = null;
+  }
+
+  if (parsedUser && !parsedUser.is_super_admin && parsedUser.organization_id) {
+    // Non-super-admin requests are strictly locked to their authenticated organization
+    config.headers['X-Organization-Id'] = parsedUser.organization_id;
+  } else if (isTenantPortalMode()) {
     // Dedicated tenant portal: strictly lock X-Organization-Id to tenant ID
     const tenantOrgId = getTenantOrgId();
     config.headers['X-Organization-Id'] = tenantOrgId;
   } else {
-    // Platform management (smr.onl / localhost)
+    // Platform management (smr.onl / localhost) for super admin
     const selectedOrg = localStorage.getItem('selected_organization_id');
     if (selectedOrg) {
       config.headers['X-Organization-Id'] = selectedOrg;

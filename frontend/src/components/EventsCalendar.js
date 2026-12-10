@@ -20,6 +20,8 @@ import {
     Calendar as CalendarIcon,
     ChevronLeft,
     ChevronRight,
+    ChevronDown,
+    ChevronUp,
     Clock,
     PlaySquare
 } from 'lucide-react';
@@ -29,10 +31,12 @@ export const EventsCalendar = ({
     happyHours = [],
     loading = false,
     defaultView = 'week',
+    defaultCollapsed = true,
     onEventClick = () => { }
 }) => {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [calendarView, setCalendarView] = useState(defaultView);
+    const [isExpanded, setIsExpanded] = useState(!defaultCollapsed);
 
     const calculateEffectiveHours = (playlist, dayDate) => {
         if (!playlist.is_scheduled || !playlist.start_at) return null;
@@ -106,42 +110,85 @@ export const EventsCalendar = ({
 
     if (loading) {
         return (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-12 flex flex-col items-center justify-center min-h-[400px]">
-                <div className="spinner mb-4"></div>
-                <p className="text-slate-500 dark:text-slate-400 font-medium">Se încarcă calendarul...</p>
+            <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 px-4 py-3 mb-4 flex items-center gap-3">
+                <div className="w-8 h-8 bg-brand-50 dark:bg-brand-950/50 rounded-2xl flex items-center justify-center shrink-0">
+                    <CalendarIcon className="w-4 h-4 text-brand-600 animate-pulse" />
+                </div>
+                <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">Se încarcă calendarul...</span>
             </div>
         );
     }
 
     const isToday = (day) => isSameDay(day, new Date());
+    const todayEventsCount = getEventsForDay(new Date()).length;
+    const rangeLabel = calendarView === 'week'
+        ? `${format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'd MMM', { locale: ro })} - ${format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'd MMM yyyy', { locale: ro })}`
+        : calendarView === 'month'
+            ? format(currentDate, 'MMMM yyyy', { locale: ro })
+            : format(currentDate, 'EEEE, d MMMM', { locale: ro });
+
+    if (!isExpanded) {
+        return (
+            <button
+                type="button"
+                data-testid="events-calendar-collapsed"
+                onClick={() => setIsExpanded(true)}
+                aria-expanded={false}
+                className="w-full text-left bg-white/90 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-900 backdrop-blur-xl rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 px-4 py-3 mb-4 flex items-center justify-between gap-3 transition-colors group"
+            >
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 bg-brand-50 dark:bg-brand-950/50 rounded-2xl flex items-center justify-center shrink-0">
+                        <CalendarIcon className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+                                Calendar Programări
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 capitalize tabular-nums">
+                                {rangeLabel}
+                            </span>
+                            {todayEventsCount > 0 && (
+                                <span className="text-[10px] font-bold tabular-nums px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                    {todayEventsCount} azi
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-xs font-semibold text-slate-600 dark:text-slate-300 group-hover:bg-brand-50 group-hover:text-brand-600 dark:group-hover:bg-brand-950/50 dark:group-hover:text-brand-400 transition-colors shrink-0">
+                    <span>Deschide</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                </span>
+            </button>
+        );
+    }
 
     return (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-4 mb-4 relative overflow-hidden transition-all duration-500">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                <div className="flex items-center gap-4">
-                    <div className="p-3 bg-brand-50 rounded-2xl shadow-sm shadow-brand-100/50">
-                        <CalendarIcon className="w-6 h-6 text-brand-600" />
+        <div
+            data-testid="events-calendar-expanded"
+            className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 p-4 mb-4 relative overflow-hidden"
+        >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+                <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="p-2.5 sm:p-3 bg-brand-50 dark:bg-brand-950/50 rounded-2xl shrink-0">
+                        <CalendarIcon className="w-5 h-5 text-brand-600 dark:text-brand-400" />
                     </div>
-                    <div>
-                        <h3 className="text-xl font-bold text-slate-800 dark:text-slate-200 capitalize tracking-tight leading-none mb-1.5">
-                            {calendarView === 'week' ? (
-                                `${format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'd MMM', { locale: ro })} - ${format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'd MMM yyyy', { locale: ro })}`
-                            ) : calendarView === 'month' ? (
-                                format(currentDate, 'MMMM yyyy', { locale: ro })
-                            ) : (
-                                format(currentDate, 'EEEE, d MMMM', { locale: ro })
-                            )}
+                    <div className="min-w-0">
+                        <h3 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-200 capitalize tracking-tight leading-none mb-1.5 tabular-nums truncate">
+                            {rangeLabel}
                         </h3>
-                        <div className="flex items-center gap-3">
-                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50 dark:bg-slate-800/50 px-2 py-0.5 rounded-md border border-slate-100 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-100/80 dark:bg-slate-800/80 px-2.5 py-0.5 rounded-full">
                                 {calendarView === 'week' ? 'Program Săptămânal' : calendarView === 'month' ? 'Prezentare Lunară' : 'Program Zilnic'}
                             </span>
-                            <div className="flex bg-slate-100 dark:bg-slate-800 rounded-2xl p-1 shadow-inner">
+                            <div className="flex bg-slate-100 dark:bg-slate-800 rounded-full p-1">
                                 {['week', 'month', 'day'].map(view => (
                                     <button
                                         key={view}
+                                        type="button"
                                         onClick={() => setCalendarView(view)}
-                                        className={`px-3 py-1 text-[10px] font-black uppercase tracking-tighter rounded-2xl transition-all ${calendarView === view ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:text-slate-400'}`}
+                                        className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full transition-colors ${calendarView === view ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
                                     >
                                         {view === 'week' ? 'Săpt' : view === 'month' ? 'Lună' : 'Zi'}
                                     </button>
@@ -151,42 +198,62 @@ export const EventsCalendar = ({
                     </div>
                 </div>
 
-                <div className="flex items-center bg-slate-50 dark:bg-slate-800/50 p-1.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm">
+                <div className="flex items-center gap-2 self-start md:self-auto">
+                    <div className="flex items-center bg-slate-100/80 dark:bg-slate-800/80 p-1 rounded-full border border-slate-200/70 dark:border-slate-700/70 shadow-sm">
+                        <button
+                            type="button"
+                            aria-label="Perioada anterioară"
+                            onClick={() => setCurrentDate(curr => {
+                                if (calendarView === 'week') return subWeeks(curr, 1);
+                                if (calendarView === 'month') return subMonths(curr, 1);
+                                const prev = new Date(curr);
+                                prev.setDate(prev.getDate() - 1);
+                                return prev;
+                            })}
+                            className="p-2 hover:bg-white dark:hover:bg-slate-900 rounded-full transition-colors text-slate-500 dark:text-slate-400 hover:text-brand-600"
+                        >
+                            <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setCurrentDate(new Date())}
+                            className="px-4 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-brand-600 transition-colors uppercase tracking-wider"
+                        >
+                            Azi
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Perioada următoare"
+                            onClick={() => setCurrentDate(curr => {
+                                if (calendarView === 'week') return addWeeks(curr, 1);
+                                if (calendarView === 'month') return addMonths(curr, 1);
+                                const next = new Date(curr);
+                                next.setDate(next.getDate() + 1);
+                                return next;
+                            })}
+                            className="p-2 hover:bg-white dark:hover:bg-slate-900 rounded-full transition-colors text-slate-500 dark:text-slate-400 hover:text-brand-600"
+                        >
+                            <ChevronRight className="w-4 h-4" />
+                        </button>
+                    </div>
                     <button
-                        onClick={() => setCurrentDate(curr => {
-                            if (calendarView === 'week') return subWeeks(curr, 1);
-                            if (calendarView === 'month') return subMonths(curr, 1);
-                            const prev = new Date(curr);
-                            prev.setDate(prev.getDate() - 1);
-                            return prev;
-                        })}
-                        className="p-2 hover:bg-white dark:bg-slate-900 rounded-full transition-all text-slate-500 dark:text-slate-400 hover:text-brand-600 shadow-sm hover:shadow"
+                        type="button"
+                        data-testid="events-calendar-collapse-btn"
+                        aria-label="Restrânge calendarul"
+                        aria-expanded={true}
+                        onClick={() => setIsExpanded(false)}
+                        title="Restrânge calendarul"
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors"
                     >
-                        <ChevronLeft className="w-5 h-5" />
-                    </button>
-                    <button
-                        onClick={() => setCurrentDate(new Date())}
-                        className="px-5 text-xs font-black text-slate-600 dark:text-slate-400 hover:text-brand-600 transition-colors uppercase tracking-widest"
-                    >
-                        Azi
-                    </button>
-                    <button
-                        onClick={() => setCurrentDate(curr => {
-                            if (calendarView === 'week') return addWeeks(curr, 1);
-                            if (calendarView === 'month') return addMonths(curr, 1);
-                            const next = new Date(curr);
-                            next.setDate(next.getDate() + 1);
-                            return next;
-                        })}
-                        className="p-2 hover:bg-white dark:bg-slate-900 rounded-full transition-all text-slate-500 dark:text-slate-400 hover:text-brand-600 shadow-sm hover:shadow"
-                    >
-                        <ChevronRight className="w-5 h-5" />
+                        <span>Restrânge</span>
+                        <ChevronUp className="w-3.5 h-3.5" />
                     </button>
                 </div>
             </div>
 
             {calendarView === 'week' ? (
-                <div className="grid grid-cols-7 gap-px bg-slate-200 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden mt-2">
+                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 mt-2">
+                <div className="grid grid-cols-7 gap-px bg-slate-200 dark:bg-slate-700 min-w-[680px]">
                     {eachDayOfInterval({
                         start: startOfWeek(currentDate, { weekStartsOn: 1 }),
                         end: endOfWeek(currentDate, { weekStartsOn: 1 })
@@ -195,10 +262,10 @@ export const EventsCalendar = ({
                         const isDayToday = isToday(day);
 
                         return (
-                            <div key={idx} className={`bg-white dark:bg-slate-900 min-h-[160px] p-2 flex flex-col gap-2 transition-colors ${isDayToday ? 'bg-brand-50/20' : ''}`} onClick={() => { setCurrentDate(day); setCalendarView('day'); }}>
-                                <div className={`text-center mb-1 p-2 rounded-2xl border ${isDayToday ? 'bg-brand-50 border-brand-100' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800'}`}>
+                            <div key={idx} className={`bg-white dark:bg-slate-900 min-h-[160px] p-2 flex flex-col gap-2 transition-colors ${isDayToday ? 'bg-brand-50/20 dark:bg-brand-950/30' : ''}`} onClick={() => { setCurrentDate(day); setCalendarView('day'); }}>
+                                <div className={`text-center mb-1 p-2 rounded-2xl border ${isDayToday ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-100 dark:border-brand-800/60' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800'}`}>
                                     <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{format(day, 'EEE', { locale: ro })}</div>
-                                    <div className={`text-lg font-black ${isDayToday ? 'text-brand-600' : 'text-slate-800 dark:text-slate-200'}`}>{format(day, 'd')}</div>
+                                    <div className={`text-lg font-black ${isDayToday ? 'text-brand-600 dark:text-brand-400' : 'text-slate-800 dark:text-slate-200'}`}>{format(day, 'd')}</div>
                                 </div>
 
                                 <div className="space-y-1.5 flex-1 overflow-y-auto max-h-[220px] scrollbar-hide pr-1">
@@ -229,8 +296,10 @@ export const EventsCalendar = ({
                         );
                     })}
                 </div>
+                </div>
             ) : calendarView === 'month' ? (
-                <div className="grid grid-cols-7 gap-px bg-slate-200 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden mt-2">
+                <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 mt-2">
+                <div className="grid grid-cols-7 gap-px bg-slate-200 dark:bg-slate-700 min-w-[680px]">
                     {['Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă', 'Duminică'].map(day => (
                         <div key={day} className="bg-slate-50 dark:bg-slate-800/50 p-3 text-center text-[10px] font-black uppercase text-slate-400 tracking-widest border-b border-slate-200 dark:border-slate-700">
                             {day}
@@ -247,11 +316,11 @@ export const EventsCalendar = ({
                         return (
                             <div
                                 key={idx}
-                                className={`bg-white dark:bg-slate-900 min-h-[100px] p-2 flex flex-col gap-1 transition-all hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50 cursor-pointer ${!isSameMonthDay ? 'bg-slate-50/50 opacity-30 grayscale' : ''} ${isDayToday ? 'bg-brand-50/30' : ''}`}
+                                className={`bg-white dark:bg-slate-900 min-h-[100px] p-2 flex flex-col gap-1 transition-all hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer ${!isSameMonthDay ? 'bg-slate-50/50 dark:bg-slate-950/50 opacity-30 grayscale' : ''} ${isDayToday ? 'bg-brand-50/30 dark:bg-brand-950/30' : ''}`}
                                 onClick={() => { setCurrentDate(day); setCalendarView('day'); }}
                             >
                                 <div className="flex justify-between items-start mb-1">
-                                    <span className={`text-xs font-black rounded-2xl w-7 h-7 flex items-center justify-center transition-all ${isDayToday ? 'bg-brand-600 text-white shadow-lg shadow-brand-200 border border-brand-500' : 'text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800'}`}>
+                                    <span className={`text-xs font-black rounded-2xl w-7 h-7 flex items-center justify-center transition-all ${isDayToday ? 'bg-brand-600 text-white shadow-lg shadow-brand-200 dark:shadow-brand-900/50 border border-brand-500' : 'text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800'}`}>
                                         {format(day, 'd')}
                                     </span>
                                     {dayEvents.length > 0 && (
@@ -280,6 +349,7 @@ export const EventsCalendar = ({
                             </div>
                         );
                     })}
+                </div>
                 </div>
             ) : (
                 <div className="relative h-32 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 mt-2 select-none overflow-hidden shadow-inner p-2">

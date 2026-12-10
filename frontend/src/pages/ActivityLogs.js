@@ -10,6 +10,7 @@ import { ro } from 'date-fns/locale';
 import api from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
 import { DashboardLayout } from '../components/DashboardLayout';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 
 const ActivityLogs = () => {
     const { user } = useAuth();
@@ -101,9 +102,9 @@ const ActivityLogs = () => {
     const getLevelBadge = (level) => {
         switch (level) {
             case 'WARNING':
-                return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> WARNING</span>;
+                return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> WARNING</span>;
             case 'ERROR':
-                return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 flex items-center gap-1"><Shield className="w-3 h-3" /> ERROR</span>;
+                return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 flex items-center gap-1"><Shield className="w-3 h-3" /> ERROR</span>;
             default:
                 return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center gap-1"><Info className="w-3 h-3" /> INFO</span>;
         }
@@ -121,7 +122,7 @@ const ActivityLogs = () => {
             if (entries.length === 0) return '-';
 
             return (
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono space-y-0.5">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums space-y-0.5">
                     {entries.map(([key, val]) => (
                         <div key={key} className="flex gap-1">
                             <span className="font-semibold">{key}:</span>
@@ -146,56 +147,72 @@ const ActivityLogs = () => {
 
                     <div className="flex flex-wrap gap-2 w-full md:w-auto">
                         {/* User Filter */}
-                        <select
-                            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 outline-none min-w-[150px]"
-                            value={filters.user_id}
-                            onChange={(e) => setFilters(prev => ({ ...prev, user_id: e.target.value, offset: 0 }))}
+                        <Select
+                            value={filters.user_id || '__all__'}
+                            onValueChange={(v) => setFilters(prev => ({ ...prev, user_id: v === '__all__' ? '' : v, offset: 0 }))}
                         >
-                            <option value="">Toți utilizatorii</option>
-                            {usersList.map(u => (
-                                <option key={u.id} value={u.id}>{u.full_name || u.email}</option>
-                            ))}
-                        </select>
+                            <SelectTrigger aria-label="Filtrează după utilizator" className="w-full sm:w-44 rounded-full">
+                                <SelectValue placeholder="Toți utilizatorii" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__all__">Toți utilizatorii</SelectItem>
+                                {usersList.map(u => (
+                                    <SelectItem key={u.id} value={u.id}>{u.full_name || u.email}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
 
                         {/* Location Filter */}
-                        <select
-                            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 outline-none min-w-[150px]"
-                            value={filters.location_id}
-                            onChange={(e) => setFilters(prev => ({ ...prev, location_id: e.target.value, offset: 0 }))}
+                        <Select
+                            value={filters.location_id || '__all__'}
+                            onValueChange={(v) => setFilters(prev => ({ ...prev, location_id: v === '__all__' ? '' : v, offset: 0 }))}
                         >
-                            <option value="">Toate locațiile</option>
-                            {locationsList.map(l => (
-                                <option key={l.id} value={l.id}>{l.name} ({l.city})</option>
-                            ))}
-                        </select>
+                            <SelectTrigger aria-label="Filtrează după locație" className="w-full sm:w-48 rounded-full">
+                                <SelectValue placeholder="Toate locațiile" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__all__">Toate locațiile</SelectItem>
+                                {locationsList.map(l => (
+                                    <SelectItem key={l.id} value={l.id}>{l.name} ({l.city})</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
 
                         {/* Entity Type Filter */}
-                        <select
-                            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
-                            value={filters.entity_type}
-                            onChange={(e) => setFilters(prev => ({ ...prev, entity_type: e.target.value, offset: 0 }))}
+                        <Select
+                            value={filters.entity_type || '__all__'}
+                            onValueChange={(v) => setFilters(prev => ({ ...prev, entity_type: v === '__all__' ? '' : v, offset: 0 }))}
                         >
-                            <option value="">Toate entitățile</option>
-                            <option value="user">Utilizatori</option>
-                            <option value="location">Locații</option>
-                            <option value="screen">Ecrane</option>
-                            <option value="content">Conținut</option>
-                            <option value="playlist">Playlists</option>
-                            <option value="folder">Foldere</option>
-                            <option value="happy_hour">Happy Hour</option>
-                        </select>
+                            <SelectTrigger aria-label="Filtrează după entitate" className="w-full sm:w-40 rounded-full">
+                                <SelectValue placeholder="Toate entitățile" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__all__">Toate entitățile</SelectItem>
+                                <SelectItem value="user">Utilizatori</SelectItem>
+                                <SelectItem value="location">Locații</SelectItem>
+                                <SelectItem value="screen">Ecrane</SelectItem>
+                                <SelectItem value="content">Conținut</SelectItem>
+                                <SelectItem value="playlist">Playlists</SelectItem>
+                                <SelectItem value="folder">Foldere</SelectItem>
+                                <SelectItem value="happy_hour">Happy Hour</SelectItem>
+                            </SelectContent>
+                        </Select>
 
                         {/* Level Filter */}
-                        <select
-                            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
-                            value={filters.level}
-                            onChange={(e) => setFilters(prev => ({ ...prev, level: e.target.value, offset: 0 }))}
+                        <Select
+                            value={filters.level || '__all__'}
+                            onValueChange={(v) => setFilters(prev => ({ ...prev, level: v === '__all__' ? '' : v, offset: 0 }))}
                         >
-                            <option value="">Toate nivelurile</option>
-                            <option value="INFO">Info</option>
-                            <option value="WARNING">Warning</option>
-                            <option value="ERROR">Error</option>
-                        </select>
+                            <SelectTrigger aria-label="Filtrează după nivel" className="w-full sm:w-36 rounded-full">
+                                <SelectValue placeholder="Toate nivelurile" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__all__">Toate nivelurile</SelectItem>
+                                <SelectItem value="INFO">Info</SelectItem>
+                                <SelectItem value="WARNING">Warning</SelectItem>
+                                <SelectItem value="ERROR">Error</SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
                 </div>
 
@@ -212,7 +229,7 @@ const ActivityLogs = () => {
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Nivel</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                 {loading ? (
                                     <tr>
                                         <td colSpan="6" className="px-4 py-8 text-center text-slate-400">
@@ -269,7 +286,7 @@ const ActivityLogs = () => {
                                                     </span>
                                                     <div className="flex flex-col">
                                                         <span className="capitalize font-medium">{log.entity_type}</span>
-                                                        <span className="text-[10px] text-slate-400 font-mono">{log.entity_id ? log.entity_id.split('-')[0] : ''}...</span>
+                                                        <span className="text-[11px] text-slate-400 tabular-nums">{log.entity_id ? log.entity_id.split('-')[0] : ''}...</span>
                                                     </div>
                                                 </div>
                                             </td>

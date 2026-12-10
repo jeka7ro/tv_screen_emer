@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import {
     Music,
     Radio,
@@ -356,7 +357,7 @@ const AudioStreaming = () => {
                                     <div className="space-y-2">
                                         {activePlaylist?.tracks?.filter(t => t.type === 'music').map((track, i) => (
                                             <div key={track.id} className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-slate-800 transition-colors group border border-slate-100 dark:border-slate-800">
-                                                <span className="text-slate-400 font-mono w-6 font-bold">{i + 1}</span>
+                                                <span className="text-slate-400 tabular-nums w-6 font-bold">{i + 1}</span>
                                                 <div className="flex-1 min-w-0">
                                                     <p className="text-slate-900 font-medium truncate">{track.title}</p>
                                                     <p className="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold">{track.source_type}</p>
@@ -393,7 +394,7 @@ const AudioStreaming = () => {
                                     <div className="space-y-2">
                                         {activePlaylist?.tracks?.filter(t => t.type === 'ad').map((track, i) => (
                                             <div key={track.id} className="flex items-center gap-3 p-3 bg-white/60 dark:bg-slate-900/60 rounded-full hover:bg-white dark:bg-slate-900 transition-colors group border border-orange-100">
-                                                <span className="text-orange-500 font-mono w-6 font-bold text-xs">AD</span>
+                                                <span className="text-orange-500 tabular-nums w-6 font-bold text-xs">AD</span>
                                                 <div className="flex-1 min-w-0">
                                                     <p className="text-slate-900 font-medium truncate">{track.title}</p>
                                                     <p className="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold">{track.source_type}</p>
@@ -539,16 +540,20 @@ const AudioStreaming = () => {
 
                                 <div>
                                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Locație</label>
-                                    <select
-                                        value={selectedLocation}
-                                        onChange={e => setSelectedLocation(e.target.value)}
-                                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-2xl p-3 text-slate-900 focus:outline-none focus:border-brand-500 shadow-sm"
+                                    <Select
+                                        value={selectedLocation || '__none__'}
+                                        onValueChange={v => setSelectedLocation(v === '__none__' ? '' : v)}
                                     >
-                                        <option value="">Fără locație (Playlist General)</option>
-                                        {locations.map(loc => (
-                                            <option key={loc.id} value={loc.id}>{loc.name}</option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger className="w-full rounded-full">
+                                            <SelectValue placeholder="Fără locație (Playlist General)" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="__none__">Fără locație (Playlist General)</SelectItem>
+                                            {locations.map(loc => (
+                                                <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
 
                                 <div>
@@ -605,16 +610,20 @@ const AudioStreaming = () => {
 
                                 <div>
                                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Locație</label>
-                                    <select
-                                        value={editPlaylistData.location_id}
-                                        onChange={e => setEditPlaylistData({ ...editPlaylistData, location_id: e.target.value })}
-                                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-2xl p-3 text-slate-900 focus:outline-none focus:border-brand-500 shadow-sm"
+                                    <Select
+                                        value={editPlaylistData.location_id || '__none__'}
+                                        onValueChange={v => setEditPlaylistData({ ...editPlaylistData, location_id: v === '__none__' ? '' : v })}
                                     >
-                                        <option value="">Fără locație (Playlist General)</option>
-                                        {locations.map(loc => (
-                                            <option key={loc.id} value={loc.id}>{loc.name}</option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger className="w-full rounded-full">
+                                            <SelectValue placeholder="Fără locație (Playlist General)" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="__none__">Fără locație (Playlist General)</SelectItem>
+                                            {locations.map(loc => (
+                                                <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
 
                                 <div>

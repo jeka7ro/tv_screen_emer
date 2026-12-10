@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import {
     Monitor,
@@ -36,23 +36,12 @@ export const LivePreviewDashboard = () => {
     // Auto-refresh
     const [autoRefresh, setAutoRefresh] = useState(true);
     const [lastUpdate, setLastUpdate] = useState(new Date());
+    const [mountedCount, setMountedCount] = useState(4);
+    const isFetchingRef = useRef(false);
 
-    useEffect(() => {
-        loadData();
-    }, []);
-
-    // Auto-refresh every 5 seconds
-    useEffect(() => {
-        if (!autoRefresh) return;
-
-        const interval = setInterval(() => {
-            loadData(true);
-        }, 5000);
-
-        return () => clearInterval(interval);
-    }, [autoRefresh]);
-
-    const loadData = async (silent = false) => {
+    const loadData = useCallback(async (silent = false) => {
+        if (isFetchingRef.current) return;
+        isFetchingRef.current = true;
         if (!silent) setLoading(true);
         setRefreshing(true);
 
@@ -62,68 +51,52 @@ export const LivePreviewDashboard = () => {
                 api.get('/locations'),
             ]);
 
-            // Fetch content for each screen
-            const screensWithContent = await Promise.all(
-                screensRes.data.map(async (screen) => {
-                    try {
-                        const zonesRes = await api.get(`/screen-zones/${screen.id}`);
-                        const mainZone = zonesRes.data.find(z => z.zone_id === 'main');
-
-                        let contentInfo = null;
-                        if (mainZone) {
-                            if (mainZone.content_id) {
-                                const contentRes = await api.get(`/content/${mainZone.content_id}`);
-                                contentInfo = {
-                                    type: 'content',
-                                    name: contentRes.data.title,
-                                    contentType: contentRes.data.type,
-                                    url: contentRes.data.file_url,
-                                    thumbnail: contentRes.data.thumbnail_url || contentRes.data.file_url,
-                                };
-                            } else if (mainZone.digital_menu_id) {
-                                const menuRes = await api.get(`/digital-menus/${mainZone.digital_menu_id}`);
-                                contentInfo = {
-                                    type: 'menu',
-                                    name: menuRes.data.name,
-                                    contentType: 'menu',
-                                };
-                            } else if (mainZone.playlist_id) {
-                                const playlistRes = await api.get(`/playlists/${mainZone.playlist_id}`);
-                                contentInfo = {
-                                    type: 'playlist',
-                                    name: playlistRes.data.name,
-                                    contentType: 'playlist',
-                                };
-                            }
-                        }
-
-                        return {
-                            ...screen,
-                            currentContent: contentInfo,
-                        };
-                    } catch (error) {
-                        return {
-                            ...screen,
-                            currentContent: null,
-                        };
+            // screens_list already provides current_content_title / current_content_type & location_name
+            const screensWithContent = (screensRes.data || []).map((screen) => ({
+                ...screen,
+                currentContent: screen.current_content_title
+                    ? {
+                        type: screen.current_content_type === 'playlist'
+                            ? 'playlist'
+                            : screen.current_content_type === 'menu'
+                                ? 'menu'
+                                : 'content',
+                        name: screen.current_content_title,
+                        contentType: screen.current_content_type || 'image',
                     }
-                })
-            );
+                    : null,
+            }));
 
             setScreens(screensWithContent.sort((a, b) =>
                 (a.name || '').localeCompare(b.name || '', undefined, { numeric: true })
             ));
-            setLocations(locationsRes.data);
+            setLocations(locationsRes.data || []);
             setLastUpdate(new Date());
         } catch (error) {
             if (!silent) {
                 toast.error('Eroare la încărcarea datelor');
             }
         } finally {
+            isFetchingRef.current = false;
             setLoading(false);
             setRefreshing(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    // Auto-refresh every 15 seconds (calm interval, zero N+1 burst)
+    useEffect(() => {
+        if (!autoRefresh) return;
+
+        const interval = setInterval(() => {
+            loadData(true);
+        }, 15000);
+
+        return () => clearInterval(interval);
+    }, [autoRefresh, loadData]);
 
     const getLocationName = (locationId) => {
         const location = locations.find(l => l.id === locationId);
@@ -157,6 +130,15 @@ export const LivePreviewDashboard = () => {
         return true;
     });
 
+    // Stagger iframe mounting so 15-30 display iframes do not stampede /api/display at once
+    useEffect(() => {
+        if (filteredScreens.length <= mountedCount) return;
+        const t = setTimeout(() => {
+            setMountedCount((c) => Math.min(filteredScreens.length, c + 2));
+        }, 160);
+        return () => clearTimeout(t);
+    }, [filteredScreens.length, mountedCount]);
+
     const getContentIcon = (content) => {
         if (!content) return <Monitor className="w-5 h-5 text-slate-400" />;
 
@@ -188,34 +170,36 @@ export const LivePreviewDashboard = () => {
         <DashboardLayout>
             <div className="animate-in">
                 {/* Header */}
-                <div className="flex items-center justify-between mb-8">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
                     <div>
-                        <h1 className="text-4xl font-bold text-slate-800 dark:text-slate-200 mb-2">Live Preview</h1>
-                        <p className="text-slate-500 dark:text-slate-400">
+                        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Live Preview</h1>
+                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                             Monitorizare în timp real a tuturor ecranelor
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-                            <Clock className="w-4 h-4" />
+                    <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                        <div className="flex items-center gap-1.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                            <Clock className="w-4 h-4 shrink-0" />
                             <span>Actualizat: {lastUpdate.toLocaleTimeString('ro-RO')}</span>
                         </div>
 
                         <button
+                            type="button"
                             onClick={() => setAutoRefresh(!autoRefresh)}
-                            className={`px-4 py-2 rounded-xl font-medium transition-all ${autoRefresh
-                                ? 'bg-green-100 text-green-700 border-2 border-green-200'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-2 border-slate-200 dark:border-slate-700'
+                            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors min-h-[44px] md:min-h-[40px] ${autoRefresh
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
                                 }`}
                         >
                             {autoRefresh ? 'Auto ON' : 'Auto OFF'}
                         </button>
 
                         <button
+                            type="button"
                             onClick={() => loadData()}
                             disabled={refreshing}
-                            className="btn-primary flex items-center gap-2"
+                            className="btn-primary flex items-center gap-2 rounded-full px-5 min-h-[44px] md:min-h-[40px]"
                         >
                             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
                             Reîncarcă
@@ -224,68 +208,68 @@ export const LivePreviewDashboard = () => {
                 </div>
 
                 {/* Stats */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-                    <div className="glass-card p-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                    <div className="glass-card rounded-3xl p-4 sm:p-5">
                         <div className="flex items-center gap-3">
-                            <div className="p-2 bg-indigo-100 rounded-2xl">
-                                <Monitor className="w-5 h-5 text-indigo-600" />
+                            <div className="p-2.5 bg-indigo-500/10 rounded-2xl shrink-0">
+                                <Monitor className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                             </div>
-                            <div>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">Total Ecrane</p>
-                                <p className="text-2xl font-bold text-slate-800 dark:text-slate-200">{screens.length}</p>
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Ecrane</p>
+                                <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{screens.length}</p>
                             </div>
                         </div>
                     </div>
 
-                    <div className="glass-card p-4">
+                    <div className="glass-card rounded-3xl p-4 sm:p-5">
                         <div className="flex items-center gap-3">
-                            <div className="p-2 bg-green-100 rounded-2xl">
-                                <Circle className="w-5 h-5 text-green-600 fill-green-600" />
+                            <div className="p-2.5 bg-emerald-500/10 rounded-2xl shrink-0">
+                                <Circle className="w-5 h-5 text-emerald-600 fill-emerald-600" />
                             </div>
-                            <div>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">Online</p>
-                                <p className="text-2xl font-bold text-slate-800 dark:text-slate-200">
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Online</p>
+                                <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                                     {screens.filter(s => s.status === 'online' || s.status === 'active').length}
                                 </p>
                             </div>
                         </div>
                     </div>
 
-                    <div className="glass-card p-4">
+                    <div className="glass-card rounded-3xl p-4 sm:p-5">
                         <div className="flex items-center gap-3">
-                            <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded-2xl">
+                            <div className="p-2.5 bg-slate-500/10 rounded-2xl shrink-0">
                                 <Circle className="w-5 h-5 text-slate-400 fill-slate-400" />
                             </div>
-                            <div>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">Offline</p>
-                                <p className="text-2xl font-bold text-slate-800 dark:text-slate-200">
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Offline</p>
+                                <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                                     {screens.filter(s => s.status !== 'online' && s.status !== 'active').length}
                                 </p>
                             </div>
                         </div>
                     </div>
 
-                    <div className="glass-card p-4">
+                    <div className="glass-card rounded-3xl p-4 sm:p-5">
                         <div className="flex items-center gap-3">
-                            <div className="p-2 bg-purple-100 rounded-2xl">
-                                <Monitor className="w-5 h-5 text-purple-600" />
+                            <div className="p-2.5 bg-purple-500/10 rounded-2xl shrink-0">
+                                <Monitor className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                             </div>
-                            <div>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">Grupuri Sync</p>
-                                <p className="text-2xl font-bold text-slate-800 dark:text-slate-200">{syncGroups.length}</p>
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Grupuri Sync</p>
+                                <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{syncGroups.length}</p>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 {/* Filters */}
-                <div className="glass-card p-4 mb-6">
-                    <div className="flex items-center gap-4">
-                        <Filter className="w-5 h-5 text-slate-400" />
+                <div className="glass-card rounded-3xl p-4 mb-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-center gap-3">
+                        <Filter className="hidden lg:block w-5 h-5 text-slate-400 shrink-0" />
 
-                        <div className="flex-1">
+                        <div className="lg:flex-1 min-w-0">
                             <Select value={filterLocation} onValueChange={setFilterLocation}>
-                                <SelectTrigger className="w-48 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700">
+                                <SelectTrigger className="w-full bg-white/80 dark:bg-slate-800/70 dark:border-slate-700 rounded-full min-h-[44px] md:min-h-[40px]">
                                     <SelectValue placeholder="Toate locațiile" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -297,9 +281,9 @@ export const LivePreviewDashboard = () => {
                             </Select>
                         </div>
 
-                        <div className="flex-1">
+                        <div className="lg:flex-1 min-w-0">
                             <Select value={filterStatus} onValueChange={setFilterStatus}>
-                                <SelectTrigger className="w-48 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700">
+                                <SelectTrigger className="w-full bg-white/80 dark:bg-slate-800/70 dark:border-slate-700 rounded-full min-h-[44px] md:min-h-[40px]">
                                     <SelectValue placeholder="Toate statusurile" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -310,9 +294,9 @@ export const LivePreviewDashboard = () => {
                             </Select>
                         </div>
 
-                        <div className="flex-1">
+                        <div className="lg:flex-1 min-w-0">
                             <Select value={filterSyncGroup} onValueChange={setFilterSyncGroup}>
-                                <SelectTrigger className="w-48 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700">
+                                <SelectTrigger className="w-full bg-white/80 dark:bg-slate-800/70 dark:border-slate-700 rounded-full min-h-[44px] md:min-h-[40px]">
                                     <SelectValue placeholder="Toate grupurile" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -332,12 +316,13 @@ export const LivePreviewDashboard = () => {
 
                         {(filterLocation !== 'all' || filterStatus !== 'all' || filterSyncGroup !== 'all') && (
                             <button
+                                type="button"
                                 onClick={() => {
                                     setFilterLocation('all');
                                     setFilterStatus('all');
                                     setFilterSyncGroup('all');
                                 }}
-                                className="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 dark:text-slate-300 underline"
+                                className="px-4 py-2 rounded-full text-xs sm:text-sm font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0 min-h-[44px] md:min-h-[40px]"
                             >
                                 Resetează filtre
                             </button>
@@ -346,36 +331,39 @@ export const LivePreviewDashboard = () => {
                 </div>
 
                 {/* View Mode Toggle */}
-                <div className="flex justify-end mb-4">
-                    <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl flex items-center gap-1">
+                <div className="flex justify-end mb-5">
+                    <div className="bg-slate-100/90 dark:bg-slate-800/90 p-1 rounded-full inline-flex items-center gap-1 max-w-full overflow-x-auto">
                         <button
+                            type="button"
                             onClick={() => setLayoutMode('grid')}
-                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${layoutMode === 'grid'
-                                ? 'bg-white dark:bg-slate-900 shadow text-slate-800 dark:text-slate-200'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 dark:text-slate-300'
+                            className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${layoutMode === 'grid'
+                                ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                                 }`}
                         >
                             Grid
                         </button>
                         <button
+                            type="button"
                             onClick={() => setLayoutMode('seamless')}
-                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${layoutMode === 'seamless'
-                                ? 'bg-white dark:bg-slate-900 shadow text-slate-800 dark:text-slate-200'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 dark:text-slate-300'
+                            className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${layoutMode === 'seamless'
+                                ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                                 }`}
                         >
                             Video Wall
                         </button>
                         <button
+                            type="button"
                             onClick={() => {
                                 setLayoutMode('simulare');
                                 if (simulareScreenIds.length === 0) {
                                     setSimulareScreenIds(screens.slice(0, 3).map(s => s.id));
                                 }
                             }}
-                            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${layoutMode === 'simulare'
-                                ? 'bg-white dark:bg-slate-900 shadow text-slate-800 dark:text-slate-200'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 dark:text-slate-300'
+                            className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${layoutMode === 'simulare'
+                                ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-white'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                                 }`}
                         >
                             Simulare Live
@@ -578,13 +566,12 @@ export const LivePreviewDashboard = () => {
                                     );
                                 });
                             })()
-                        ) : filteredScreens.map((screen) => (
+                        ) : filteredScreens.map((screen, idx) => (
                             <div
                                 key={screen.id}
-                                className="glass-card p-4 cursor-pointer hover:shadow-xl transition-all"
+                                className="glass-card rounded-3xl p-4 cursor-pointer hover:shadow-xl transition-all"
                                 style={{
-                                    borderLeft: screen.sync_group ? `4px solid ${getSyncGroupColor(screen.sync_group)}` : 'none',
-                                    aspectRatio: '16/9'
+                                    borderLeft: screen.sync_group ? `4px solid ${getSyncGroupColor(screen.sync_group)}` : undefined,
                                 }}
                                 onClick={() => {
                                     setSelectedScreen(screen);
@@ -592,14 +579,20 @@ export const LivePreviewDashboard = () => {
                                 }}
                             >
                                 {/* LIVE PREVIEW */}
-                                <div className="relative aspect-video bg-slate-900 rounded-lg overflow-hidden mb-3">
-                                    <iframe
-                                        src={`/display/${screen.slug}?preview=true`}
-                                        title={screen.name}
-                                        className="absolute inset-0 border-0 w-full h-full"
-                                        style={{ pointerEvents: 'none' }}
-                                    />
-                                    <div className="absolute top-2 right-2 bg-black/70 p-1.5 rounded-2xl z-20">
+                                <div className="relative aspect-video bg-slate-900 rounded-2xl overflow-hidden mb-3">
+                                    {idx < mountedCount ? (
+                                        <iframe
+                                            src={`/display/${screen.slug}?preview=true`}
+                                            title={screen.name}
+                                            className="absolute inset-0 border-0 w-full h-full"
+                                            style={{ pointerEvents: 'none' }}
+                                        />
+                                    ) : (
+                                        <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+                                            Se încarcă previzualizarea...
+                                        </div>
+                                    )}
+                                    <div className="absolute top-2 right-2 bg-black/70 p-1.5 rounded-full z-20">
                                         <Maximize2 className="w-4 h-4 text-white" />
                                     </div>
                                     <div className="absolute top-2 left-2 z-20">
@@ -711,15 +704,15 @@ export const LivePreviewDashboard = () => {
                                 )}
 
                                 {selectedScreen.sync_group && (
-                                    <div className="glass-card p-4">
+                                    <div className="glass-card rounded-2xl p-4">
                                         <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Grup Sincronizare</p>
-                                        <p className="font-medium text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                                        <div className="font-medium text-slate-800 dark:text-slate-200 flex items-center gap-2">
                                             <div
                                                 className="w-3 h-3 rounded-full"
                                                 style={{ backgroundColor: getSyncGroupColor(selectedScreen.sync_group) }}
                                             />
                                             {selectedScreen.sync_group}
-                                        </p>
+                                        </div>
                                     </div>
                                 )}
                             </div>

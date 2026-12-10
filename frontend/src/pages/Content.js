@@ -6,7 +6,7 @@ import {
   Upload, Link as LinkIcon, FileImage, Film, Trash2, Plus, LayoutGrid, 
   List as ListIcon, Eye, Folder, FolderPlus, Edit2, FolderOpen, Search, 
   X, Loader2, Clock, Zap, CheckCircle2, FileUp, ChevronLeft, ChevronRight,
-  Download, ExternalLink, Copy, Check, ZoomIn, Play, Pause, Image as ImageIcon
+  Download, Copy, Check, ZoomIn, Play, Pause, Image as ImageIcon, AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/api';
@@ -40,12 +40,22 @@ export const getFileUrl = (fileUrl) => {
   return `${backend}${fileUrl.startsWith('/') ? '' : '/'}${fileUrl}`;
 };
 
+export const isSafeHttpUrl = (url) => {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 export const getYouTubeEmbedUrl = (url) => {
   if (!url) return '';
   if (url.includes('youtube.com/embed/')) return url;
   const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/|youtube\.com\/shorts\/)([^"&?\/\s]{11})/;
   const match = url.match(regExp);
-  return match && match[1] ? `https://www.youtube.com/embed/${match[1]}?autoplay=1&enablejsapi=1` : url;
+  return match && match[1] ? `https://www.youtube.com/embed/${match[1]}?autoplay=1&enablejsapi=1` : (isSafeHttpUrl(url) ? url : '');
 };
 
 const ContentHoverPreview = ({ item, onClick, videoAutoplay = false }) => {
@@ -58,9 +68,11 @@ const ContentHoverPreview = ({ item, onClick, videoAutoplay = false }) => {
   return (
     <HoverCard>
       <HoverCardTrigger asChild>
-        <div
+        <button
+          type="button"
           onClick={onClick}
-          className="w-16 h-10 rounded-xl overflow-hidden bg-slate-900 cursor-pointer flex items-center justify-center border border-slate-200 dark:border-slate-800 shadow-xs transition-all hover:scale-105 hover:ring-2 hover:ring-brand-500 group/thumb relative"
+          aria-label={`Previzualizează ${item.title}`}
+          className="w-16 h-10 rounded-xl overflow-hidden bg-slate-900 cursor-pointer flex items-center justify-center border border-slate-200 dark:border-slate-800 shadow-xs transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 group/thumb relative"
           title="Click pentru previzualizare mărită"
         >
           {hasError ? (
@@ -116,7 +128,7 @@ const ContentHoverPreview = ({ item, onClick, videoAutoplay = false }) => {
               </div>
             </>
           )}
-        </div>
+        </button>
       </HoverCardTrigger>
 
       <HoverCardContent side="right" sideOffset={12} className="w-72 p-2 bg-slate-950 border border-slate-800 shadow-2xl z-[100] rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 pointer-events-none text-slate-100">
@@ -260,21 +272,24 @@ const ContentLightboxModal = ({ item, items = [], folders = [], onClose, onNavig
           <div className="flex items-center gap-2 shrink-0">
             {onEdit && (
               <Button
-                size="sm"
+                type="button"
+                size="icon"
                 variant="ghost"
                 onClick={() => onEdit(item)}
-                className="h-8 px-2.5 text-xs text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl hidden sm:flex items-center gap-1.5"
+                className="h-10 w-10 md:h-9 md:w-9 rounded-full text-slate-300 hover:text-white hover:bg-slate-800"
                 title="Editează titlu / brand"
+                aria-label="Editează titlu / brand"
               >
-                <Edit2 className="w-3.5 h-3.5" />
-                Editează
+                <Edit2 className="w-4 h-4" />
               </Button>
             )}
 
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+              className="w-10 h-10 md:w-9 md:h-9 flex items-center justify-center rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
               title="Închide (Esc)"
+              aria-label="Închide previzualizarea"
             >
               <X className="w-5 h-5" />
             </button>
@@ -282,13 +297,15 @@ const ContentLightboxModal = ({ item, items = [], folders = [], onClose, onNavig
         </div>
 
         {/* Center Media Area with Floating Prev/Next Buttons */}
-        <div className="relative flex-1 min-h-[380px] max-h-[calc(92vh-130px)] bg-black/80 flex items-center justify-center p-2 sm:p-4 overflow-hidden group/stage">
+        <div className="relative flex-1 min-h-[300px] sm:min-h-[380px] max-h-[calc(92vh-130px)] bg-black/80 flex items-center justify-center p-2 sm:p-4 overflow-hidden group/stage">
           {/* Previous Button */}
           {hasPrev && (
             <button
+              type="button"
               onClick={handlePrev}
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3 rounded-full bg-slate-900/80 hover:bg-brand-600 text-white border border-slate-700/80 shadow-2xl transition-all opacity-70 group-hover/stage:opacity-100 hover:scale-110 active:scale-95"
-              title="Anteriorul (Săgeată Stânga ←)"
+              className="absolute left-3 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full flex items-center justify-center bg-slate-900/80 hover:bg-brand-600 text-white border border-slate-700/80 shadow-2xl transition-all opacity-80 group-hover/stage:opacity-100 hover:scale-110 active:scale-95"
+              title="Anteriorul (Săgeată Stânga)"
+              aria-label="Element anterior"
             >
               <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
@@ -297,9 +314,11 @@ const ContentLightboxModal = ({ item, items = [], folders = [], onClose, onNavig
           {/* Next Button */}
           {hasNext && (
             <button
+              type="button"
               onClick={handleNext}
-              className="absolute right-3 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3 rounded-full bg-slate-900/80 hover:bg-brand-600 text-white border border-slate-700/80 shadow-2xl transition-all opacity-70 group-hover/stage:opacity-100 hover:scale-110 active:scale-95"
-              title="Următorul (Săgeată Dreapta →)"
+              className="absolute right-3 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full flex items-center justify-center bg-slate-900/80 hover:bg-brand-600 text-white border border-slate-700/80 shadow-2xl transition-all opacity-80 group-hover/stage:opacity-100 hover:scale-110 active:scale-95"
+              title="Următorul (Săgeată Dreapta)"
+              aria-label="Element următor"
             >
               <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
@@ -330,12 +349,20 @@ const ContentLightboxModal = ({ item, items = [], folders = [], onClose, onNavig
                 allowFullScreen
               />
             ) : item.type === 'web' ? (
-              <iframe
-                key={item.id}
-                src={item.file_url}
-                title={item.title}
-                className="w-full h-[65vh] rounded-2xl border-0 bg-white shadow-2xl"
-              />
+              isSafeHttpUrl(item.file_url) ? (
+                <iframe
+                  key={item.id}
+                  src={item.file_url}
+                  title={item.title}
+                  sandbox="allow-scripts allow-same-origin allow-forms"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-[65vh] rounded-2xl border-0 bg-white shadow-2xl"
+                />
+              ) : (
+                <div className="p-6 rounded-2xl bg-rose-950/70 border border-rose-700/50 text-rose-200 text-sm text-center">
+                  Link extern invalid. Sunt permise doar adrese http:// sau https://.
+                </div>
+              )
             ) : (
               <img
                 key={item.id}
@@ -352,7 +379,7 @@ const ContentLightboxModal = ({ item, items = [], folders = [], onClose, onNavig
         {/* Footer Bar with Details & Actions */}
         <div className="px-4 sm:px-6 py-3 border-t border-slate-800/80 bg-slate-900/80 shrink-0 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
           <div className="flex items-center gap-3 truncate max-w-[50%]">
-            <span className="truncate font-mono text-[11px] text-slate-400" title={resolvedUrl}>
+            <span className="truncate tabular-nums text-[11px] text-slate-400" title={resolvedUrl}>
               {item.file_url?.split('/').pop() || item.title}
             </span>
           </div>
@@ -362,29 +389,18 @@ const ContentLightboxModal = ({ item, items = [], folders = [], onClose, onNavig
               size="sm"
               variant="outline"
               onClick={handleCopyLink}
-              className="h-8 px-3 text-xs font-semibold rounded-xl border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 gap-1.5"
+              className="h-9 px-3.5 text-xs font-semibold rounded-full border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 gap-1.5"
               title="Copiază link-ul direct către fișier"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               {copied ? 'Copiat!' : 'Copiază Link'}
             </Button>
 
-            <a
-              href={resolvedUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition-colors"
-              title="Deschide în tab nou"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Tab Nou
-            </a>
-
             <Button
               size="sm"
               variant="secondary"
               onClick={onClose}
-              className="h-8 px-4 text-xs font-bold rounded-xl bg-brand-600 hover:bg-brand-500 text-white"
+              className="h-9 px-4 text-xs font-bold rounded-full bg-brand-600 hover:bg-brand-500 text-white"
             >
               Închide
             </Button>
@@ -485,6 +501,16 @@ export const Content = () => {
     loadPlaylists();
   }, []);
 
+  useEffect(() => {
+    if (!uploading) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [uploading]);
+
   const loadContent = async () => {
     try {
       const response = await api.get('/content');
@@ -563,6 +589,15 @@ export const Content = () => {
   };
 
   const handleIconUpload = async (file) => {
+    const allowedIconTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedIconTypes.includes(file.type)) {
+      toast.error('Tip invalid pentru iconiță. Folosește JPG, PNG, WEBP sau GIF.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Iconița depășește limita de 5 MB.');
+      return;
+    }
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -575,7 +610,7 @@ export const Content = () => {
       setFolderFormData(prev => ({ ...prev, icon: response.data.url }));
       toast.success('Iconiță încărcată!');
     } catch (error) {
-      toast.error('Eroare la încărcarea iconiței');
+      toast.error(error.response?.data?.detail || 'Eroare la încărcarea iconiței');
       console.error(error);
     }
   };
@@ -638,7 +673,9 @@ export const Content = () => {
   const brandFilteredContent = selectedBrands.length === 0
     ? folderFilteredContent
     : folderFilteredContent.filter(item =>
-      Array.isArray(item.brand) && item.brand.some(b => selectedBrands.includes(b))
+      Array.isArray(item.brand)
+        ? item.brand.some(b => selectedBrands.includes(b))
+        : selectedBrands.includes(item.brand)
     );
 
   const toggleBrandFilter = (brandName) => {
@@ -751,15 +788,23 @@ export const Content = () => {
     return new Promise((resolve) => {
       const video = document.createElement('video');
       video.preload = 'metadata';
+      const objectUrl = URL.createObjectURL(file);
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        window.URL.revokeObjectURL(objectUrl);
+        resolve(val);
+      };
+      const timer = setTimeout(() => done(10), 10000);
       video.onloadedmetadata = () => {
-        window.URL.revokeObjectURL(video.src);
-        resolve(Math.ceil(video.duration));
+        done(Math.max(1, Math.ceil(video.duration || 10)));
       };
       video.onerror = () => {
-        window.URL.revokeObjectURL(video.src);
-        resolve(10);
+        done(10);
       };
-      video.src = URL.createObjectURL(file);
+      video.src = objectUrl;
     });
   };
 
@@ -789,16 +834,33 @@ export const Content = () => {
 
   const processIncomingFiles = (incomingFiles) => {
     const fileList = Array.from(incomingFiles || []);
-    const validFiles = fileList.filter(file => {
-      return (
-        file.type.startsWith('image/') ||
-        file.type.startsWith('video/') ||
-        /\.(jpe?g|png|webp|gif|svg|mp4|webm|mov|mkv)$/i.test(file.name)
-      );
-    });
+    const allowedImageMime = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
+    const allowedVideoMime = new Set(['video/mp4', 'video/webm']);
+    const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+    const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+
+    const validFiles = [];
+    for (const file of fileList) {
+      const isImg = allowedImageMime.has(file.type) || /\.(jpe?g|png|webp|gif)$/i.test(file.name);
+      const isVid = allowedVideoMime.has(file.type) || /\.(mp4|webm)$/i.test(file.name);
+      if (!isImg && !isVid) {
+        continue;
+      }
+      if (isImg && file.size > MAX_IMAGE_BYTES) {
+        toast.error(`Imaginea "${file.name}" depășește limita maximă de 20 MB.`);
+        continue;
+      }
+      if (isVid && file.size > MAX_VIDEO_BYTES) {
+        toast.error(`Clipul "${file.name}" depășește limita maximă de 100 MB.`);
+        continue;
+      }
+      validFiles.push(file);
+    }
 
     if (validFiles.length === 0) {
-      toast.error('Selectează doar imagini (JPG, PNG, WEBP, GIF) sau fișiere video (MP4, WEBM, MOV)');
+      if (fileList.length > 0) {
+        toast.error('Selectează doar imagini JPG, PNG, WEBP, GIF (max 20 MB) sau video MP4, WEBM (max 100 MB)');
+      }
       return;
     }
 
@@ -815,7 +877,7 @@ export const Content = () => {
 
       if (combined.length > 0) {
         const first = combined[0];
-        const isVid = first.type.startsWith('video') || /\.(mp4|webm|mov|mkv)$/i.test(first.name);
+        const isVid = allowedVideoMime.has(first.type) || /\.(mp4|webm)$/i.test(first.name);
         setFormData(f => ({
           ...f,
           type: isVid ? 'video' : 'image',
@@ -981,7 +1043,7 @@ export const Content = () => {
       try {
         for (let i = 0; i < totalFiles; i++) {
           const file = filesArray[i];
-          const isVid = file.type.startsWith('video') || /\.(mp4|webm|mov|mkv)$/i.test(file.name);
+          const isVid = file.type === 'video/mp4' || file.type === 'video/webm' || /\.(mp4|webm)$/i.test(file.name);
           const type = isVid ? 'video' : 'image';
           const remainingFilesCount = totalFiles - (i + 1);
 
@@ -1088,29 +1150,46 @@ export const Content = () => {
         setShowDialog(false);
         resetForm();
         loadContent();
+        loadFolders();
+        loadPlaylists();
       } catch (error) {
         console.error('Upload error:', error);
-        toast.error(error.response?.data?.detail || 'Eroare la upload. Pentru fișiere foarte mari (>200MB), folosește "Link Extern"');
+        toast.error(error.response?.data?.detail || 'Eroare la upload. Pentru fișiere foarte mari (>100MB), folosește "Link Extern"');
       } finally {
         setUploading(false);
       }
     } else {
+      const cleanUrl = (formData.file_url || '').trim();
+      const cleanTitle = (formData.title || '').trim();
+      if (!isSafeHttpUrl(cleanUrl)) {
+        toast.error('Introdu un URL valid care începe cu http:// sau https://');
+        return;
+      }
+      if (!cleanTitle) {
+        toast.error('Titlul conținutului extern este obligatoriu');
+        return;
+      }
+      const parsedDuration = Math.max(1, parseInt(formData.duration, 10) || 10);
+      const externalType = ['image', 'video', 'youtube', 'web'].includes(formData.type) ? formData.type : 'web';
+
       setUploading(true);
       try {
         await api.post('/content/external', {
-          title: formData.title,
-          type: formData.type,
+          title: cleanTitle,
+          type: externalType,
           source_type: 'url',
-          file_url: formData.file_url,
+          file_url: cleanUrl,
           category: formData.category,
-          duration: parseInt(formData.duration),
+          duration: parsedDuration,
           folder_id: formData.folder_id === 'none' ? null : formData.folder_id,
           brand: Array.isArray(formData.brand) ? formData.brand : []
         });
-        toast.success('Conținut adăugat!');
+        toast.success('Conținut extern adăugat!');
         setShowDialog(false);
         resetForm();
         loadContent();
+        loadFolders();
+        loadPlaylists();
       } catch (error) {
         console.error('Upload error:', error);
         toast.error(error.response?.data?.detail || 'Eroare la adăugarea link-ului extern');
@@ -1146,6 +1225,8 @@ export const Content = () => {
       setShowDeleteConfirm(false);
       setItemToDelete(null);
       loadContent();
+      loadFolders();
+      loadPlaylists();
     } catch (error) {
       toast.error('Eroare la ștergere');
     } finally {
@@ -1153,16 +1234,17 @@ export const Content = () => {
     }
   };
 
-  const resetForm = () => {
+  const resetForm = (targetFolderId = selectedFolder?.id || 'none') => {
     setFormData({
       title: '',
       type: 'image',
       category: 'other',
       duration: '10',
       file_url: '',
-      folder_id: selectedFolder?.id || 'none',
+      folder_id: targetFolderId,
       brand: []
     });
+    setUploadMethod('file');
     setSelectedFiles([]);
     setIsDragging(false);
     modalDragCounter.current = 0;
@@ -1184,34 +1266,8 @@ export const Content = () => {
   };
 
   const openUploadDialogWithFolder = (folder) => {
-    setSelectedFiles([]);
-    setIsDragging(false);
-    modalDragCounter.current = 0;
-    setUploadProgress({
-      currentFileIndex: 0,
-      totalFiles: 0,
-      currentFileName: '',
-      currentFileSize: 0,
-      currentFileLoaded: 0,
-      filePercent: 0,
-      totalBatchBytes: 0,
-      totalLoadedBytes: 0,
-      overallPercent: 0,
-      speedBytesPerSec: 0,
-      remainingSeconds: 0,
-      remainingFiles: 0,
-      statusText: ''
-    });
-    setFormData({
-      title: '',
-      type: 'image',
-      category: 'other',
-      duration: '10',
-      file_url: '',
-      folder_id: folder?.id || 'none',
-      brand: []
-    });
-    setSelectedFolder(folder); // Auto-switch to destination folder
+    resetForm(folder?.id || 'none');
+    setSelectedFolder(folder);
     setShowDialog(true);
   };
 
@@ -1336,16 +1392,33 @@ export const Content = () => {
   };
 
   const handleBulkDelete = async () => {
-    if (!(await confirm({ message: `Sigur dorești să ștergi ${selectedItems.size} elemente?`, isDanger: true }))) return;
+    const ids = Array.from(selectedItems);
+    if (ids.length === 0) return;
 
     try {
-      // Execute deletions (Promise.all for now)
-      const deletePromises = Array.from(selectedItems).map(id => api.delete(`/content/${id}`));
-      await Promise.all(deletePromises);
+      const usageResults = await Promise.all(
+        ids.map(id => api.get(`/content/${id}/usage`).catch(() => ({ data: { screens: [], playlists: [] } })))
+      );
+      const usedScreens = new Set();
+      const usedPlaylists = new Set();
+      usageResults.forEach(res => {
+        (res.data?.screens || []).forEach(s => s?.name && usedScreens.add(s.name));
+        (res.data?.playlists || []).forEach(p => p?.name && usedPlaylists.add(p.name));
+      });
 
-      toast.success(`${selectedItems.size} elemente șterse!`);
+      const hasLiveUsage = usedScreens.size > 0 || usedPlaylists.size > 0;
+      const msg = hasLiveUsage
+        ? `Atenție: din cele ${ids.length} elemente selectate, unele rulează activ (Ecrane: ${Array.from(usedScreens).join(', ') || '-'}; Playlist-uri: ${Array.from(usedPlaylists).join(', ') || '-'}). Dorești să le scoți din difuzare și să le ștergi definitiv?`
+        : `Sigur dorești să ștergi ${ids.length} elemente?`;
+
+      if (!(await confirm({ message: msg, isDanger: true }))) return;
+
+      await Promise.all(ids.map(id => api.delete(`/content/${id}`)));
+      toast.success(`${ids.length} elemente șterse!`);
       setSelectedItems(new Set());
       loadContent();
+      loadFolders();
+      loadPlaylists();
     } catch (error) {
       console.error('Bulk delete error', error);
       toast.error('Eroare la ștergerea multiplă');
@@ -1384,8 +1457,12 @@ export const Content = () => {
   const getPlaylistsForContent = (contentId) => {
     return playlists.filter(p => {
       if (!p.items) return false;
-      let items = typeof p.items === 'string' ? JSON.parse(p.items) : p.items;
-      return items.some(item => item.content_id === contentId);
+      try {
+        const items = typeof p.items === 'string' ? JSON.parse(p.items) : p.items;
+        return Array.isArray(items) && items.some(item => item.content_id === contentId);
+      } catch {
+        return false;
+      }
     });
   };
 
@@ -1402,33 +1479,23 @@ export const Content = () => {
 
     if (viewMode === 'list') {
       return (
-        <div className="overflow-hidden rounded-xl">
+        <div className="overflow-hidden rounded-2xl">
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse table-fixed">
-              <colgroup>
-                <col className="w-10" />
-                <col className="w-16" />
-                <col />
-                <col className="w-16" />
-                <col className="w-20" />
-                <col className="w-20" />
-                <col className="w-20" />
-                <col className="w-24" />
-                <col className="w-24" />
-              </colgroup>
+            <table className="w-full border-collapse">
               <thead>
-                <tr className="border-b border-slate-200/60 dark:border-slate-700/60 bg-gradient-to-r from-slate-50 dark:from-slate-900 to-slate-100/50">
-                  <th className="p-3 text-left w-10">
+                <tr className="border-b border-slate-200/60 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-900/70">
+                  <th className="px-2.5 py-3 text-left w-9">
                     <input
                       type="checkbox"
+                      aria-label="Selectează toate fișierele de pe pagină"
                       checked={selectedItems.size === items.length && items.length > 0}
                       onChange={() => toggleSelectAll(items)}
-                      className="rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500"
+                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500 cursor-pointer"
                     />
                   </th>
-                  <th className="p-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Preview</th>
+                  <th className="px-2.5 py-3 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-16">Preview</th>
                   <th
-                    className="p-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors"
+                    className="px-2.5 py-3 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors"
                     onClick={() => requestSort('title')}
                   >
                     <div className="flex items-center gap-1">
@@ -1436,9 +1503,9 @@ export const Content = () => {
                       {sortConfig.key === 'title' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                     </div>
                   </th>
-                  <th className="p-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Brand</th>
+                  <th className="px-2.5 py-3 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider hidden sm:table-cell w-14">Brand</th>
                   <th
-                    className="p-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors"
+                    className="px-2.5 py-3 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors hidden md:table-cell w-20 whitespace-nowrap"
                     onClick={() => requestSort('type')}
                   >
                     <div className="flex items-center gap-1">
@@ -1447,7 +1514,7 @@ export const Content = () => {
                     </div>
                   </th>
                   <th
-                    className="p-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors"
+                    className="px-2.5 py-3 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors hidden sm:table-cell w-20 whitespace-nowrap"
                     onClick={() => requestSort('file_size')}
                   >
                     <div className="flex items-center gap-1">
@@ -1455,9 +1522,8 @@ export const Content = () => {
                       {sortConfig.key === 'file_size' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                     </div>
                   </th>
-                  <th className="p-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Adăugat</th>
                   <th
-                    className="p-3 text-left text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors"
+                    className="px-2.5 py-3 text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider cursor-pointer hover:text-brand-600 transition-colors hidden md:table-cell w-24 whitespace-nowrap"
                     onClick={() => requestSort('created_at')}
                   >
                     <div className="flex items-center gap-1">
@@ -1465,43 +1531,45 @@ export const Content = () => {
                       {sortConfig.key === 'created_at' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                     </div>
                   </th>
-                  <th className="p-3 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Acțiuni</th>
+                  <th className="px-2.5 py-3 text-right text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-28 whitespace-nowrap">Acțiuni</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {items.map((item) => (
                   <tr
                     key={item.id}
-                    className={`group hover:bg-slate-50/50 transition-colors ${selectedItems.has(item.id) ? 'bg-brand-50/30' : ''} cursor-move active:opacity-50 active:scale-[0.99] transform`}
+                    className={`group hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${selectedItems.has(item.id) ? 'bg-brand-50/40 dark:bg-brand-950/30' : ''} cursor-move active:opacity-50`}
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData('contentId', item.id);
                       e.dataTransfer.effectAllowed = 'move';
                     }}
                   >
-                    <td className="p-4">
+                    <td className="px-2.5 py-3">
                       <input
                         type="checkbox"
-                        className="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+                        aria-label={`Selectează ${item.title}`}
+                        className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
                         checked={selectedItems.has(item.id)}
                         onChange={() => toggleSelectItem(item.id)}
                       />
                     </td>
-                    <td className="p-4 w-24">
+                    <td className="px-2.5 py-3 w-16">
                       <ContentHoverPreview
                         item={item}
                         videoAutoplay={videoAutoplay}
                         onClick={() => handlePreview(item)}
                       />
                     </td>
-                    <td className="p-4">
-                      <div 
-                        className="text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer hover:text-brand-600 transition-colors"
+                    <td className="px-2.5 py-3 min-w-[120px]">
+                      <button
+                        type="button"
+                        className="text-left text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer hover:text-brand-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-md leading-snug line-clamp-2"
                         onClick={() => handlePreview(item)}
                         title="Click pentru previzualizare fișier"
                       >
                         {item.title}
-                      </div>
+                      </button>
                       {(() => {
                         const itemPlaylists = getPlaylistsForContent(item.id);
                         if (itemPlaylists.length > 0) {
@@ -1513,7 +1581,7 @@ export const Content = () => {
                                   window.location.href = `/playlists?edit=${itemPlaylists[0].id}`;
                                 }}
                                 title={`Folosit în ${itemPlaylists.length} playlist(uri). Click pentru a edita.`}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-600 border border-brand-200 text-[10px] font-bold uppercase transition-colors shadow-sm"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/60 hover:bg-brand-100 dark:hover:bg-brand-900/70 text-brand-600 dark:text-brand-300 border border-brand-200 dark:border-brand-800/70 text-[10px] font-bold uppercase transition-colors shadow-sm"
                               >
                                 <ListIcon className="w-3 h-3" />
                                 Playlist ({itemPlaylists.length})
@@ -1524,35 +1592,35 @@ export const Content = () => {
                         return null;
                       })()}
                     </td>
-                    <td className="p-4">
+                    <td className="px-2.5 py-3 hidden sm:table-cell">
                       <div className="flex items-center gap-1">
                         <div className="flex -space-x-2 overflow-hidden">
                           {Array.isArray(item.brand) && item.brand.slice(0, 3).map((brandName, idx) => (
                             getBrandLogo(brandName) && (
                               <div
                                 key={idx}
-                                className="w-8 h-8 rounded-full bg-white dark:bg-slate-900 overflow-hidden shrink-0 shadow-md ring-2 ring-white dark:ring-slate-900"
+                                className="w-7 h-7 rounded-full bg-white dark:bg-slate-900 overflow-hidden shrink-0 shadow-sm border border-slate-200/80 dark:border-slate-700 p-0.5"
                                 title={brandName}
                               >
-                                <img src={getBrandLogo(brandName)} className="w-full h-full object-cover rounded-full" alt="" />
+                                <img src={getBrandLogo(brandName)} className="w-full h-full object-contain" alt={brandName} />
                               </div>
                             )
                           ))}
                           {Array.isArray(item.brand) && item.brand.length > 3 && (
-                            <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-500 dark:text-slate-400 shadow-md ring-2 ring-white dark:ring-slate-900">
+                            <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-500 dark:text-slate-400 shadow-sm">
                               +{item.brand.length - 3}
                             </div>
                           )}
                         </div>
                         {Array.isArray(item.brand) && item.brand.length > 0 && !item.brand.some(b => getBrandLogo(b)) && (
-                          <span className="text-[10px] text-slate-400 dark:text-slate-500 italic truncate max-w-[100px]">{item.brand.join(', ')}</span>
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 italic truncate max-w-[70px]">{item.brand.join(', ')}</span>
                         )}
                         {(!Array.isArray(item.brand) || item.brand.length === 0) && (
                           <span className="text-[10px] text-slate-300 dark:text-slate-600 italic">—</span>
                         )}
                       </div>
                     </td>
-                    <td className="p-4">
+                    <td className="px-2.5 py-3 hidden md:table-cell whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         {item.type === 'image' && <FileImage className="w-3.5 h-3.5 text-brand-500" />}
                         {item.type === 'video' && <Film className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
@@ -1565,34 +1633,39 @@ export const Content = () => {
                         </span>
                       </div>
                     </td>
-                    <td className="p-4 text-slate-600 dark:text-slate-400 text-sm">
-                      {item.file_size ? `${(item.file_size / 1024 / 1024).toFixed(2)} MB` : '-'}
+                    <td className="px-2.5 py-3 text-slate-600 dark:text-slate-400 text-xs sm:text-sm tabular-nums whitespace-nowrap hidden sm:table-cell">
+                      {item.file_size ? `${(item.file_size / 1024 / 1024).toFixed(1)} MB` : '-'}
                     </td>
-                    <td className="p-4">
-                      <div className="flex flex-col text-xs">
-                        <span className="text-slate-700 dark:text-slate-300 font-medium">{item.created_by_name || 'System'}</span>
+                    <td className="px-2.5 py-3 hidden md:table-cell whitespace-nowrap">
+                      <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 tabular-nums">
+                        {item.created_at ? new Date(item.created_at).toLocaleDateString('ro-RO') : '-'}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate max-w-[96px]">
+                        {item.created_by_name || 'System'}
                       </div>
                     </td>
-                    <td className="p-4 text-slate-600 dark:text-slate-400 text-sm">
-                      {item.created_at ? new Date(item.created_at).toLocaleDateString('ro-RO') : '-'}
-                    </td>
-                    <td className="p-4 text-right">
+                    <td className="px-2.5 py-3 text-right whitespace-nowrap">
                       <div className="flex justify-end gap-1">
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          className="h-8 w-8 hover:bg-brand-50 dark:hover:bg-brand-950/40 text-slate-400 hover:text-brand-600 rounded-lg transition-colors" 
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-9 w-9 md:h-8 md:w-8 hover:bg-brand-50 dark:hover:bg-brand-950/40 text-slate-500 hover:text-brand-600 rounded-full transition-colors"
                           onClick={() => handlePreview(item)}
                           title="Previzualizează (Foto/Video)"
+                          aria-label={`Previzualizează ${item.title}`}
                         >
                           <Eye className="w-4 h-4" />
                         </Button>
                         {isAdmin() && (
                           <>
                             <Button
+                              type="button"
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 hover:bg-brand-50"
+                              className="h-9 w-9 md:h-8 md:w-8 hover:bg-brand-50 dark:hover:bg-brand-950/40 rounded-full transition-colors"
+                              title="Editează titlu / brand"
+                              aria-label={`Editează ${item.title}`}
                               onClick={() => {
                                 setRenamingItem(item);
                                 setNewTitle(item.title);
@@ -1602,19 +1675,21 @@ export const Content = () => {
                             >
                               <Edit2 className="w-4 h-4 text-brand-500" />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-rose-50 group/d" onClick={() => handleDelete(item)}>
-                              <Trash2 className="h-4 w-4 text-slate-400 group-hover/d:text-rose-600 transition-colors" />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 md:h-8 md:w-8 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-full group/d"
+                              title="Șterge fișierul"
+                              aria-label={`Șterge ${item.title}`}
+                              onClick={() => handleDelete(item)}
+                            >
+                              <Trash2 className="h-4 w-4 text-slate-500 group-hover/d:text-rose-600 transition-colors" />
                             </Button>
                           </>
                         )}
                       </div>
                     </td>
-                  </tr>
-                ))}
-                {/* Padding Empty Rows */}
-                {Array.from({ length: Math.max(0, 10 - items.length) }).map((_, i) => (
-                  <tr key={`empty-${i}`} className="h-[65px] bg-white/40 dark:bg-slate-900/40">
-                    <td colSpan={9} className="p-4"></td>
                   </tr>
                 ))}
               </tbody>
@@ -1625,12 +1700,11 @@ export const Content = () => {
     }
 
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
         {items.map((item) => (
           <div
             key={item.id}
-            className={`glass-card p-6 flex flex-col group transition-all duration-300 ${selectedItems.has(item.id) ? 'ring-2 ring-brand-500 shadow-lg scale-[1.02]' : 'hover:shadow-md'}`}
-            style={{ minHeight: '600px' }}
+            className={`glass-card rounded-3xl p-4 sm:p-5 flex flex-col group transition-all duration-300 ${selectedItems.has(item.id) ? 'ring-2 ring-brand-500 shadow-lg' : 'hover:shadow-md'}`}
             data-testid={`content-card-${item.id}`}
             draggable
             onDragStart={(e) => {
@@ -1651,10 +1725,10 @@ export const Content = () => {
                     getBrandLogo(brandName) ? (
                       <div
                         key={idx}
-                        className="w-6 h-6 rounded-full bg-white dark:bg-slate-900 overflow-hidden shrink-0 shadow-md ring-2 ring-white dark:ring-slate-900 z-10"
+                        className="w-7 h-7 rounded-full bg-white dark:bg-slate-900 overflow-hidden shrink-0 shadow-sm border border-slate-200/80 dark:border-slate-700 p-1 z-10"
                         title={brandName}
                       >
-                        <img src={getBrandLogo(brandName)} className="w-full h-full object-cover rounded-full" alt="" />
+                        <img src={getBrandLogo(brandName)} className="w-full h-full object-contain" alt={brandName} />
                       </div>
                     ) : (
                       <span key={idx} className="text-[10px] font-black text-brand-600 uppercase tracking-widest mr-2 underline decoration-2 decoration-brand-200 underline-offset-4">
@@ -1670,10 +1744,11 @@ export const Content = () => {
                   {item.title}
                 </h3>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex gap-1.5 shrink-0">
                 <input
                   type="checkbox"
-                  className="w-5 h-5 rounded border-gray-300 text-brand-600 focus:ring-brand-500 shadow-sm cursor-pointer mt-1"
+                  aria-label={`Selectează ${item.title}`}
+                  className="w-5 h-5 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 shadow-sm cursor-pointer mt-0.5"
                   checked={selectedItems.has(item.id)}
                   onChange={(e) => {
                     e.stopPropagation();
@@ -1683,85 +1758,90 @@ export const Content = () => {
               </div>
             </div>
 
-            {/* Media Area - Aspect Video */}
-            <div 
-              onClick={(e) => { e.stopPropagation(); handlePreview(item); }}
-              className="relative aspect-video bg-slate-900 rounded-2xl overflow-hidden mb-5 border border-slate-200 dark:border-slate-700 shadow-inner group-inner cursor-pointer"
-            >
-              {item.type === 'youtube' ? (
-                <div className="w-full h-full bg-brand-900 flex items-center justify-center">
-                  <Film className="w-16 h-16 text-white/80" />
-                  <div className="absolute top-3 right-3 z-20 bg-brand-600 text-white text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-widest shadow-sm">YOUTUBE</div>
-                </div>
-              ) : item.type === 'web' ? (
-                <div className="w-full h-full bg-brand-900 flex items-center justify-center">
-                  <LayoutGrid className="w-16 h-16 text-white/80" />
-                  <div className="absolute top-3 right-3 z-20 bg-brand-600 text-white text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-widest shadow-sm">WEB</div>
-                </div>
-              ) : item.type === 'image' ? (
-                <>
-                  <img
-                    src={getFileUrl(item.file_url)}
-                    alt={item.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute top-3 right-3 z-20 flex flex-col gap-1 items-end">
-                    <div className="bg-slate-900/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-widest border border-white/10">
-                      {item.duration}s
-                    </div>
+            {/* Media Area - Aspect Video (siblings prevent invalid nested button) */}
+            <div className="relative w-full aspect-video mb-4">
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); handlePreview(item); }}
+                aria-label={`Previzualizează ${item.title}`}
+                className="relative w-full h-full bg-slate-900 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-inner group-inner cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 block"
+              >
+                {item.type === 'youtube' ? (
+                  <div className="w-full h-full bg-brand-900 flex items-center justify-center">
+                    <Film className="w-16 h-16 text-white/80" />
+                    <div className="absolute top-3 right-3 z-20 bg-brand-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-widest shadow-sm">YOUTUBE</div>
                   </div>
-                </>
-              ) : (
-                <>
-                  {item.thumbnail_url ? (
+                ) : item.type === 'web' ? (
+                  <div className="w-full h-full bg-brand-900 flex items-center justify-center">
+                    <LayoutGrid className="w-16 h-16 text-white/80" />
+                    <div className="absolute top-3 right-3 z-20 bg-brand-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-widest shadow-sm">WEB</div>
+                  </div>
+                ) : item.type === 'image' ? (
+                  <>
                     <img
-                      src={getFileUrl(item.thumbnail_url)}
+                      src={getFileUrl(item.file_url)}
                       alt={item.title}
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                     />
-                  ) : (
-                    <div className="w-full h-full bg-slate-900 flex items-center justify-center">
-                      <Film className="w-12 h-12 text-slate-500 dark:text-slate-400" />
+                    <div className="absolute top-3 right-3 z-20 flex flex-col gap-1 items-end">
+                      <div className="bg-slate-900/65 backdrop-blur-sm text-white text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-widest border border-white/15 tabular-nums">
+                        {item.duration}s
+                      </div>
                     </div>
-                  )}
-                  <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
-                    <div className="bg-white/20 dark:bg-slate-900/20 backdrop-blur-sm rounded-full p-3 border border-white/30 group-hover:scale-110 transition-transform">
-                      <Film className="w-6 h-6 text-white" />
+                  </>
+                ) : (
+                  <>
+                    {item.thumbnail_url ? (
+                      <img
+                        src={getFileUrl(item.thumbnail_url)}
+                        alt={item.title}
+                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-slate-900 flex items-center justify-center">
+                        <Film className="w-12 h-12 text-slate-500 dark:text-slate-400" />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
+                      <div className="bg-white/20 dark:bg-slate-900/20 backdrop-blur-sm rounded-full p-3 border border-white/30 group-hover:scale-110 transition-transform">
+                        <Film className="w-6 h-6 text-white" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="absolute top-3 right-3 z-20 bg-brand-600/90 text-white text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-widest shadow-sm">
-                    VIDEO
-                  </div>
-                  <div className="absolute bottom-3 left-3 z-20 bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded font-medium">
-                    {item.duration}s
-                  </div>
-                </>
-              )}
+                    <div className="absolute top-2.5 right-2.5 z-20 bg-brand-600/90 text-white text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shadow-sm">
+                      VIDEO
+                    </div>
+                    <div className="absolute bottom-2.5 left-2.5 z-20 bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded-full font-medium tabular-nums">
+                      {item.duration}s
+                    </div>
+                  </>
+                )}
 
-              {/* Hover Overlay with Preview Icon */}
-              <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity z-20 pointer-events-none">
-                <div className="bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20 text-white shadow-xl flex items-center gap-1.5 transform group-hover:scale-105 transition-transform">
-                  <Eye className="w-4 h-4 text-brand-400" />
-                  <span className="text-xs font-bold">Mărește</span>
+                {/* Hover Overlay with Preview Icon */}
+                <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity z-20 pointer-events-none">
+                  <div className="bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20 text-white shadow-xl flex items-center gap-1.5 transform group-hover:scale-105 transition-transform">
+                    <Eye className="w-4 h-4 text-brand-400" />
+                    <span className="text-xs font-bold">Mărește</span>
+                  </div>
                 </div>
-              </div>
+              </button>
 
-              {/* Playlist Badge overlay for Grid View */}
+              {/* Playlist Badge overlay for Grid View (sibling outside preview button) */}
               {(() => {
                 const itemPlaylists = getPlaylistsForContent(item.id);
                 if (itemPlaylists.length > 0) {
                   return (
-                    <div className="absolute top-3 left-3 z-30">
+                    <div className="absolute top-2.5 left-2.5 z-30">
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           window.location.href = `/playlists?edit=${itemPlaylists[0].id}`;
                         }}
                         title={`Folosit în ${itemPlaylists.length} playlist(uri). Click pentru a edita.`}
-                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-600/90 hover:bg-brand-500 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest shadow-lg border border-white/20 transition-all transform hover:scale-105"
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-600/90 hover:bg-brand-500 backdrop-blur-md text-white text-[9px] font-bold uppercase tracking-wider shadow-lg border border-white/20 transition-all"
                       >
-                        <ListIcon className="w-3.5 h-3.5" />
-                        În Playlist
+                        <ListIcon className="w-3 h-3" />
+                        Playlist
                       </button>
                     </div>
                   );
@@ -1771,41 +1851,39 @@ export const Content = () => {
             </div>
 
             {/* Metadata Section */}
-            <div className="flex-1 space-y-3 mb-5">
-              <div className="flex items-center gap-3">
-                <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded-2xl border border-slate-100 dark:border-slate-800">
-                  {item.type === 'video' || item.type === 'youtube' ? <Film className="w-4 h-4 text-slate-400" /> : <FileImage className="w-4 h-4 text-slate-400" />}
+            <div className="flex-1 space-y-2.5 mb-4">
+              <div className="flex items-center justify-between px-3 py-2.5 bg-slate-50/70 dark:bg-slate-800/50 rounded-2xl border border-slate-200/70 dark:border-slate-700/70">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60 shrink-0">
+                    {item.type === 'video' || item.type === 'youtube' ? <Film className="w-4 h-4 text-slate-500" /> : <FileImage className="w-4 h-4 text-slate-500" />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider truncate">{item.category || 'Conținut'}</p>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200 capitalize">{item.type}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Tip</p>
-                  <p className="text-sm font-bold text-slate-700 dark:text-slate-300 capitalize">{item.type}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between p-3 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
-                <div className="flex flex-col">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Categorie</span>
-                  <span className="text-xs font-bold text-brand-600 capitalize">{item.category}</span>
-                </div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase bg-white dark:bg-slate-900 px-2 py-0.5 rounded-md border border-slate-100 dark:border-slate-800">
-                  {(item.file_size / 1024 / 1024).toFixed(1)} MB
+                <span className="text-xs tabular-nums text-slate-600 dark:text-slate-300 font-semibold bg-white dark:bg-slate-900 px-2.5 py-1 rounded-full border border-slate-200/70 dark:border-slate-700 shrink-0">
+                  {((Number(item.file_size) || 0) / 1024 / 1024).toFixed(1)} MB
                 </span>
               </div>
             </div>
 
-            {/* Footer Actions */}
-            <div className="flex gap-2 mt-auto">
+            {/* Footer Actions (icon-only rounded pills) */}
+            <div className="flex items-center justify-end gap-2 mt-auto">
               <button
+                type="button"
                 onClick={(e) => { e.stopPropagation(); handlePreview(item); }}
-                className="flex-1 flex items-center justify-center gap-2 text-sm bg-brand-600 text-white hover:bg-brand-700 px-4 py-3 rounded-full transition-all shadow-md hover:shadow-lg font-bold"
+                aria-label={`Previzualizează ${item.title}`}
+                title="Previzualizează"
+                className="w-11 h-11 md:w-10 md:h-10 flex items-center justify-center bg-brand-600 text-white hover:bg-brand-700 rounded-full transition-colors shadow-sm shrink-0"
               >
                 <Eye className="w-4 h-4" />
-                Preview
               </button>
 
               {isAdmin() && (
                 <>
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setRenamingItem(item);
@@ -1813,20 +1891,23 @@ export const Content = () => {
                       setEditBrands(Array.isArray(item.brand) ? item.brand : []);
                       setShowRenameDialog(true);
                     }}
-                    className="p-3 hover:bg-brand-50 rounded-full transition-all text-slate-400 hover:text-brand-600 border border-transparent hover:border-brand-100"
-                    title="Editează"
+                    className="w-11 h-11 md:w-10 md:h-10 flex items-center justify-center bg-slate-100/80 dark:bg-slate-800/80 hover:bg-brand-50 dark:hover:bg-brand-950/50 rounded-full transition-colors text-slate-600 dark:text-slate-300 hover:text-brand-600 border border-slate-200/60 dark:border-slate-700 shrink-0"
+                    title="Editează titlu / brand"
+                    aria-label={`Editează ${item.title}`}
                   >
-                    <Edit2 className="w-5 h-5" />
+                    <Edit2 className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDelete(item);
                     }}
-                    className="p-3 hover:bg-rose-50 rounded-full transition-all text-slate-400 hover:text-rose-600 border border-transparent hover:border-rose-100 group/del"
-                    title="Șterge"
+                    className="w-11 h-11 md:w-10 md:h-10 flex items-center justify-center bg-slate-100/80 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-full transition-colors text-slate-600 dark:text-slate-300 hover:text-rose-600 border border-slate-200/60 dark:border-slate-700 group/del shrink-0"
+                    title="Șterge fișierul"
+                    aria-label={`Șterge ${item.title}`}
                   >
-                    <Trash2 className="w-5 h-5 group-hover/del:scale-110 transition-transform" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </>
               )}
@@ -1840,52 +1921,93 @@ export const Content = () => {
   return (
     <DashboardLayout>
       <div className="animate-in" data-testid="content-page">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h1 className="text-3xl font-extrabold bg-gradient-to-r from-slate-800 via-slate-700 to-slate-600 bg-clip-text text-transparent mb-1 tracking-tight">Bibliotecă Conținut</h1>
-            <p className="text-sm text-slate-400 font-medium">Gestionează imagini, video-uri și conținut media</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white mb-0.5 tracking-tight">Bibliotecă Conținut</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Gestionează imagini, video-uri și linkuri externe</p>
           </div>
-
-          {isAdmin() && selectedItems.size > 0 && (
-            <div className="mb-6 bg-gradient-to-r from-brand-600 to-rose-600 text-white px-6 py-4 rounded-2xl shadow-lg flex items-center gap-4 animate-in slide-in-from-top-4">
-              <span className="font-semibold text-lg">{selectedItems.size} selectate</span>
-              <div className="h-6 w-px bg-white/30 dark:bg-slate-900/30"></div>
-
-              {/* Move to Folder Dropdown */}
-              <Select onValueChange={(value) => handleBulkMoveToFolder(value === 'none' ? null : value)}>
-                <SelectTrigger className="w-48 bg-white dark:bg-slate-900 text-slate-900 border-none shadow-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50">
-                  <SelectValue placeholder="Mută în folder..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">📁 Root (Niciun folder)</SelectItem>
-                  {folders.map(folder => (
-                    <SelectItem key={folder.id} value={folder.id}>
-                      <div className="flex items-center gap-2">
-                        <Folder className="w-4 h-4" style={{ color: (folder.color === '#ef4444' || folder.color === '#dc2626') ? 'var(--brand-500)' : folder.color }} />
-                        {folder.name}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
+          <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+            {/* View Mode Switcher */}
+            <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-1 rounded-full flex border border-slate-200/80 dark:border-slate-700 shadow-sm">
               <button
-                onClick={handleBulkDelete}
-                className="ml-auto bg-white dark:bg-slate-900 text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-slate-800 px-4 py-2 rounded-full font-semibold flex items-center gap-2 transition-colors shadow-sm"
+                type="button"
+                aria-label="Vedere Grid"
+                onClick={() => setViewMode('grid')}
+                className={`p-2 rounded-full transition-colors ${viewMode === 'grid' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
+                title="Grid"
               >
-                <Trash2 className="w-4 h-4" />
-                Șterge
+                <LayoutGrid className="w-4 h-4" />
               </button>
               <button
+                type="button"
+                aria-label="Vedere Listă"
+                onClick={() => setViewMode('list')}
+                className={`p-2 rounded-full transition-colors ${viewMode === 'list' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}
+                title="Listă"
+              >
+                <ListIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isAdmin() && (
+              <Button
+                type="button"
+                onClick={() => {
+                  resetForm();
+                  setShowDialog(true);
+                }}
+                className="btn-primary px-5 py-2 rounded-full text-sm font-semibold shadow-md hover:shadow-lg transition-all min-h-[44px] md:min-h-[40px]"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Adaugă conținut
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {isAdmin() && selectedItems.size > 0 && (
+          <div className="mb-5 bg-gradient-to-r from-brand-600 to-rose-600 text-white px-4 sm:px-6 py-3.5 rounded-3xl shadow-lg flex flex-wrap items-center gap-3 animate-in slide-in-from-top-4">
+            <span className="font-semibold text-base sm:text-lg tabular-nums">{selectedItems.size} selectate</span>
+            <div className="hidden sm:block h-6 w-px bg-white/30" />
+
+            {/* Move to Folder Dropdown */}
+            <Select onValueChange={(value) => handleBulkMoveToFolder(value === 'none' ? null : value)}>
+              <SelectTrigger className="w-48 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-none shadow-sm font-medium rounded-full hover:bg-slate-50 dark:hover:bg-slate-800">
+                <SelectValue placeholder="Mută în folder..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Root (Niciun folder)</SelectItem>
+                {folders.map(folder => (
+                  <SelectItem key={folder.id} value={folder.id}>
+                    <div className="flex items-center gap-2">
+                      <Folder className="w-4 h-4" style={{ color: (folder.color === '#ef4444' || folder.color === '#dc2626') ? 'var(--brand-500)' : folder.color }} />
+                      {folder.name}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                title="Șterge elementele selectate"
+                aria-label="Șterge elementele selectate"
+                className="bg-white dark:bg-slate-900 text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 w-10 h-10 rounded-full flex items-center justify-center transition-colors shadow-sm"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={() => setSelectedItems(new Set())}
-                className="text-white hover:underline text-sm font-medium transition-all"
+                className="text-white hover:underline text-sm font-medium px-3 py-2 rounded-full hover:bg-white/15 transition-colors"
               >
                 Anulează
               </button>
             </div>
-          )}
-
-        </div>
+          </div>
+        )}
 
 
         {/* Folder Dialog */}
@@ -1900,133 +2022,129 @@ export const Content = () => {
           handleIconUpload={handleIconUpload}
         />
 
-        {/* Header Row: Search (Left) + Actions (Right) */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm mb-6">
-          <div className="w-full sm:w-64 shrink-0">
+        {/* Header Row: Floating Unboxed Filter Bar (Search + Switches + Brand Logo Pills, uniform h-11 md:h-10 height) */}
+        <div className="flex flex-wrap items-center gap-3 mb-4 bg-transparent">
+          <div className="w-full sm:w-64 lg:w-72 shrink-0">
              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <Input 
-                  placeholder="Caută fișiere..." 
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none z-10" />
+                <Input
+                  placeholder="Caută fișiere..."
+                  aria-label="Caută fișiere"
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="pl-9 bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 rounded-2xl h-10 text-sm w-full"
+                  className="pl-10 pr-20 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-slate-200/80 dark:border-slate-700 rounded-full h-11 md:h-10 text-base md:text-sm w-full shadow-sm"
                 />
+                {searchQuery.trim().length > 0 && (
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 h-6 px-2.5 rounded-full text-xs font-semibold tabular-nums bg-brand-100 dark:bg-brand-950/70 text-brand-700 dark:text-brand-300 flex items-center z-10">
+                    {typeFilteredContent.length}
+                  </span>
+                )}
              </div>
           </div>
 
-            <div className="flex items-center gap-3 overflow-x-auto py-2 max-w-4xl scrollbar-hide mr-auto ml-4">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Filtrează:</span>
-              <div className="flex gap-2">
-                {brands.map(brand => {
-                  const count = folderFilteredContent.filter(item =>
-                    Array.isArray(item.brand)
-                      ? item.brand.includes(brand.name)
-                      : item.brand === brand.name
-                  ).length;
+          <div
+            data-testid="content-type-filters"
+            className="h-11 md:h-10 max-w-full flex items-center gap-2.5 sm:gap-3.5 px-3 sm:px-4 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700 rounded-full shadow-sm overflow-x-auto scrollbar-hide shrink-0"
+          >
+            <label className="flex items-center gap-2 border-r border-slate-200 dark:border-slate-700 pr-2.5 sm:pr-3.5 cursor-pointer select-none shrink-0">
+              <Switch
+                aria-label="Afișează imagini"
+                checked={showImages}
+                onCheckedChange={setShowImages}
+                className="data-[state=checked]:bg-brand-500"
+              />
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">Imagini</span>
+            </label>
+            <label className="flex items-center gap-2 border-r border-slate-200 dark:border-slate-700 pr-2.5 sm:pr-3.5 cursor-pointer select-none shrink-0">
+              <Switch
+                aria-label="Afișează video"
+                checked={showVideos}
+                onCheckedChange={setShowVideos}
+                className="data-[state=checked]:bg-brand-500"
+              />
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">Video</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer select-none shrink-0">
+              <Switch
+                aria-label="Autoplay previzualizare video"
+                checked={videoAutoplay}
+                onCheckedChange={setVideoAutoplay}
+                className="data-[state=checked]:bg-brand-500"
+              />
+              <span className="text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">Autoplay</span>
+            </label>
+          </div>
 
-                  return (
-                    <button
-                      key={brand.id}
-                      onClick={() => toggleBrandFilter(brand.name)}
-                      className={`relative group transition-all duration-200 ${selectedBrands.includes(brand.name) ? 'scale-110 opacity-100' : 'opacity-60 hover:opacity-100 hover:scale-105'}`}
-                      title={`${brand.name} (${count})`}
-                    >
-                      <div className={`w-8 h-8 flex items-center justify-center overflow-hidden transition-all rounded-full bg-white dark:bg-slate-900 shadow-md border border-slate-200 dark:border-slate-700 ${selectedBrands.includes(brand.name) ? 'ring-2 ring-brand-500 border-brand-500' : ''}`}>
-                        {brand.logo_url ? (
-                          <img src={brand.logo_url} alt={brand.name} className="w-full h-full object-cover rounded-full" />
-                        ) : (
-                          <span className="text-[8px] font-bold text-slate-400">{brand.name?.substring(0, 2).toUpperCase()}</span>
-                        )}
-                      </div>
-                      {selectedBrands.includes(brand.name) && (
-                        <div className="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 bg-brand-600 rounded-full flex items-center justify-center text-[8px] font-bold text-white border border-white shadow-sm z-20 animate-in zoom-in duration-200">
-                          {count}
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+          {brands.length > 0 && (
+            <div className="flex items-center gap-2 flex-1 min-w-[200px] overflow-x-auto py-2 px-1 scrollbar-hide">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider shrink-0">Brand:</span>
+              {brands.map(brand => {
+                const count = folderFilteredContent.filter(item =>
+                  Array.isArray(item.brand)
+                    ? item.brand.includes(brand.name)
+                    : item.brand === brand.name
+                ).length;
+                const isSelectedBrand = selectedBrands.includes(brand.name);
+
+                return (
+                  <button
+                    key={brand.id}
+                    type="button"
+                    data-testid={`brand-filter-${brand.id}`}
+                    aria-label={`Filtrează după ${brand.name} (${count})`}
+                    onClick={() => toggleBrandFilter(brand.name)}
+                    title={`${brand.name} (${count})`}
+                    className={`relative w-11 h-11 md:w-10 md:h-10 p-1.5 rounded-full border flex items-center justify-center transition-all shrink-0 shadow-sm ${isSelectedBrand
+                      ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-500 ring-2 ring-brand-500/25'
+                      : 'bg-white/85 dark:bg-slate-900/85 border-slate-200/80 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300'
+                      }`}
+                  >
+                    {brand.logo_url ? (
+                      <img src={brand.logo_url} alt={brand.name} className="w-full h-full object-contain rounded-full" />
+                    ) : (
+                      <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                        {brand.name?.substring(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                    {isSelectedBrand && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-brand-600 text-white text-[9px] font-bold tabular-nums flex items-center justify-center border border-white shadow-sm">
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
               {selectedBrands.length > 0 && (
                 <button
+                  type="button"
+                  aria-label="Resetează filtre brand"
                   onClick={() => setSelectedBrands([])}
-                  className="ml-2 px-2 py-1 text-[10px] font-bold text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full transition-colors uppercase tracking-wider"
+                  className="h-11 md:h-10 px-3.5 text-xs font-semibold text-slate-500 hover:text-rose-600 bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700 rounded-full transition-colors shrink-0 shadow-sm"
                 >
                   Resetează
                 </button>
               )}
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-3 px-3 py-1.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 rounded-2xl overflow-x-auto custom-scrollbar shrink-0">
-                  <div className="flex items-center gap-1.5 border-r border-slate-200 dark:border-slate-700 pr-3">
-                    <Switch
-                      checked={showImages}
-                      onCheckedChange={setShowImages}
-                      className="data-[state=checked]:bg-brand-500 scale-75"
-                    />
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Imagini</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 border-r border-slate-200 dark:border-slate-700 pr-3">
-                    <Switch
-                      checked={showVideos}
-                      onCheckedChange={setShowVideos}
-                      className="data-[state=checked]:bg-brand-500 scale-75"
-                    />
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Video</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Switch
-                      checked={videoAutoplay}
-                      onCheckedChange={setVideoAutoplay}
-                      className="data-[state=checked]:bg-brand-500 scale-75"
-                    />
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Autoplay</span>
-                  </div>
-                </div>
-              </div>
             </div>
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              {/* View Mode Switcher */}
-              <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl flex border border-slate-200 dark:border-slate-700">
-                <button
-                  onClick={() => setViewMode('grid')}
-                  className={`p-2 rounded-2xl transition-all ${viewMode === 'grid' ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:text-slate-400'}`}
-                  title="Grid View"
-                >
-                  <LayoutGrid className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setViewMode('list')}
-                  className={`p-2 rounded-2xl transition-all ${viewMode === 'list' ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:text-slate-400'}`}
-                  title="List View"
-                >
-                  <ListIcon className="w-4 h-4" />
-                </button>
-              </div>
+          )}
 
-              {/* Add Content Button & Dialog */}
-              {isAdmin() && (
-                <Dialog open={showDialog} onOpenChange={(open) => {
-                  if (uploading) return;
-                  setShowDialog(open);
-                  if (!open) resetForm();
-                }}>
-                  <DialogTrigger asChild>
-                    <Button className="btn-primary px-6 py-2 rounded-full text-sm font-semibold shadow-md hover:shadow-lg transition-all h-[40px]">
-                      <Plus className="w-4 h-4 mr-2" />
-                      Adăugă conținut
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent
-                    className="glass-panel max-w-xl max-h-[90vh] overflow-y-auto"
-                    onPointerDownOutside={(e) => { if (uploading) e.preventDefault(); }}
-                    onEscapeKeyDown={(e) => { if (uploading) e.preventDefault(); }}
-                  >
-                    <DialogHeader>
-                      <DialogTitle>Adăugă conținut nou</DialogTitle>
-                    </DialogHeader>
+          {/* Add Content Dialog */}
+          {isAdmin() && (
+            <Dialog open={showDialog} onOpenChange={(open) => {
+              if (uploading) return;
+              setShowDialog(open);
+              if (!open) resetForm();
+            }}>
+              <DialogContent
+                className="glass-panel max-w-xl max-h-[90vh] overflow-y-auto"
+                onPointerDownOutside={(e) => { if (uploading) e.preventDefault(); }}
+                onEscapeKeyDown={(e) => { if (uploading) e.preventDefault(); }}
+              >
+                <DialogHeader>
+                  <DialogTitle>Adaugă conținut nou</DialogTitle>
+                </DialogHeader>
                     <form onSubmit={handleFileUpload} className="space-y-4">
                       <div className="space-y-2">
                         <Label className="text-sm font-semibold">Folder Destinație</Label>
@@ -2039,7 +2157,7 @@ export const Content = () => {
                             <SelectValue placeholder="Selectează folder" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="none">📁 Root (Toate fișierele)</SelectItem>
+                            <SelectItem value="none">Root (Toate fișierele)</SelectItem>
                             {folders.map(folder => (
                               <SelectItem key={folder.id} value={folder.id}>
                                 <div className="flex items-center gap-2">
@@ -2136,7 +2254,7 @@ export const Content = () => {
                                   {isDragging ? 'Dă drumul fișierelor aici!' : 'Trage fișierele aici sau apasă pentru a alege'}
                                 </p>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                                  Suportă imagini (JPG, PNG, WEBP, GIF) și video (MP4, WEBM, MOV)
+                                  Suportă imagini JPG, PNG, WEBP, GIF (max 20 MB) și video MP4, WEBM (max 100 MB)
                                 </p>
                                 
                                 <button
@@ -2157,7 +2275,7 @@ export const Content = () => {
                                 ref={fileInputRef}
                                 id="file-upload-input"
                                 type="file"
-                                accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime"
+                                accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
                                 multiple
                                 onChange={(e) => {
                                   if (e.target.files && e.target.files.length > 0) {
@@ -2177,14 +2295,14 @@ export const Content = () => {
                                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                                     {selectedFiles.length} {selectedFiles.length === 1 ? 'fișier pregătit' : 'fișiere pregătite'}
                                   </span>
-                                  <span className="text-slate-500 font-mono text-[11px]">
+                                  <span className="text-slate-500 tabular-nums text-[11px]">
                                     Total: {formatFileSize(Array.from(selectedFiles).reduce((sum, f) => sum + (f.size || 0), 0))}
                                   </span>
                                 </div>
 
                                 <div className="max-h-40 overflow-y-auto space-y-1.5 p-2 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 divide-y divide-slate-100 dark:divide-slate-800">
                                   {Array.from(selectedFiles).map((file, idx) => {
-                                    const isVid = file.type.startsWith('video') || /\.(mp4|webm|mov|mkv)$/i.test(file.name);
+                                    const isVid = file.type === 'video/mp4' || file.type === 'video/webm' || /\.(mp4|webm)$/i.test(file.name);
                                     return (
                                       <div
                                         key={`${file.name}_${file.size}_${idx}`}
@@ -2212,8 +2330,9 @@ export const Content = () => {
                                           <button
                                             type="button"
                                             onClick={() => handleRemoveFile(idx)}
-                                            className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
-                                            title="Șterge fișierul"
+                                            className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-full transition-colors"
+                                            title="Elimină fișierul"
+                                            aria-label={`Elimină ${file.name}`}
                                           >
                                             <X className="w-3.5 h-3.5" />
                                           </button>
@@ -2225,30 +2344,69 @@ export const Content = () => {
                               </div>
                             )}
 
-                            {/* Single file title edit */}
+                            {/* Single file title & image duration edit */}
                             {selectedFiles.length === 1 && !uploading && (
-                              <div className="mt-3 space-y-1.5">
-                                <Label className="text-xs font-semibold">Titlu afișare</Label>
-                                <Input
-                                  value={formData.title}
-                                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                                  placeholder="ex: Meniu Săptămânal"
-                                  className="h-9 text-xs"
-                                />
+                              <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="sm:col-span-2 space-y-1.5">
+                                  <Label className="text-xs font-semibold">Titlu afișare</Label>
+                                  <Input
+                                    value={formData.title}
+                                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                                    placeholder="ex: Meniu Săptămânal"
+                                    className="h-10 md:h-9 rounded-full text-base md:text-sm"
+                                  />
+                                </div>
+                                {formData.type === 'image' && (
+                                  <div className="space-y-1.5">
+                                    <Label className="text-xs font-semibold">Durată (sec)</Label>
+                                    <Input
+                                      type="number"
+                                      min="1"
+                                      max="3600"
+                                      value={formData.duration}
+                                      onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
+                                      className="h-10 md:h-9 rounded-full tabular-nums text-base md:text-sm"
+                                    />
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
                         </TabsContent>
 
                         <TabsContent value="external" className="space-y-4 mt-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="sm:col-span-2 space-y-1.5">
+                              <Label className="text-xs font-semibold">Titlu conținut *</Label>
+                              <Input
+                                disabled={uploading}
+                                value={formData.title}
+                                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                                placeholder="ex: Promoție Weekend / Meniu Web"
+                                className="rounded-full text-base md:text-sm"
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <Label className="text-xs font-semibold">Durată (sec)</Label>
+                              <Input
+                                type="number"
+                                min="1"
+                                max="3600"
+                                disabled={uploading}
+                                value={formData.duration}
+                                onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
+                                className="rounded-full tabular-nums text-base md:text-sm"
+                              />
+                            </div>
+                          </div>
                           <div>
-                            <Label>Tip Conținut Extern</Label>
+                            <Label className="text-xs font-semibold">Tip Conținut Extern</Label>
                             <Select
                               disabled={uploading}
                               value={formData.type}
                               onValueChange={(value) => setFormData({ ...formData, type: value })}
                             >
-                              <SelectTrigger>
+                              <SelectTrigger className="mt-1.5 rounded-full">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -2260,12 +2418,14 @@ export const Content = () => {
                             </Select>
                           </div>
                           <div>
-                            <Label>URL conținut</Label>
+                            <Label className="text-xs font-semibold">URL conținut (http:// sau https://) *</Label>
                             <Input
+                              type="url"
                               disabled={uploading}
                               value={formData.file_url}
                               onChange={(e) => setFormData({ ...formData, file_url: e.target.value })}
                               placeholder={formData.type === 'youtube' ? "https://youtube.com/watch?v=..." : "https://..."}
+                              className="mt-1.5 rounded-full text-base md:text-sm"
                             />
                           </div>
                         </TabsContent>
@@ -2298,7 +2458,7 @@ export const Content = () => {
                             </div>
 
                             <div className="text-right shrink-0">
-                              <span className="text-2xl font-black bg-gradient-to-r from-brand-600 via-rose-500 to-amber-500 bg-clip-text text-transparent">
+                              <span className="text-2xl font-black tabular-nums bg-gradient-to-r from-brand-600 via-rose-500 to-amber-500 bg-clip-text text-transparent">
                                 {uploadProgress.overallPercent}%
                               </span>
                             </div>
@@ -2386,15 +2546,14 @@ export const Content = () => {
                       </div>
                     </form>
                   </DialogContent>
-                </Dialog>
-              )}
-            </div>
-          </div>
+            </Dialog>
+          )}
+        </div>
 
           {/* Main Layout Body */}
-          <div className="flex flex-col lg:flex-row gap-4 h-[calc(100vh-13rem)]">
-            {/* Sidebar Column (Left) */}
-            <div className="w-full lg:w-72 xl:w-80 shrink-0 h-full overflow-hidden flex flex-col">
+          <div className="flex flex-col lg:flex-row gap-3.5 lg:h-[calc(100vh-14.5rem)] lg:min-h-[540px]">
+            {/* Sidebar Column (Left — compact narrow panels so Content Library gets max width) */}
+            <div className="w-full lg:w-56 xl:w-60 shrink-0 lg:h-full lg:overflow-hidden flex flex-col">
               <FolderSidebar
                 folders={folders}
                 selectedFolder={selectedFolder}
@@ -2416,71 +2575,86 @@ export const Content = () => {
 
             {/* Right Column (Content) */}
             <div className="flex-1 flex flex-col w-full min-w-0">
-              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/60 dark:border-slate-700/60 overflow-hidden flex flex-col h-full">
+              <div className="glass-panel rounded-3xl overflow-hidden flex flex-col lg:h-full">
                 {/* Header */}
                 <div className="px-4 py-3 flex items-center justify-between border-b border-slate-100/80 dark:border-slate-800/80 shrink-0">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 bg-gradient-to-br from-brand-500 to-rose-600 rounded-2xl flex items-center justify-center shadow-sm">
+                    <div className="w-7 h-7 bg-gradient-to-br from-brand-500 to-rose-600 rounded-full flex items-center justify-center shadow-sm">
                       <FileImage className="w-3.5 h-3.5 text-white" />
                     </div>
                     <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 tracking-tight">Bibliotecă Conținut</h3>
                   </div>
+                  <span className="text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                    {typeFilteredContent.length} {typeFilteredContent.length === 1 ? 'element' : 'elemente'}
+                  </span>
                 </div>
 
-                <div className="p-4 flex-1 overflow-y-auto custom-scrollbar">
+                <div className="p-3 sm:p-4 flex-1 lg:overflow-y-auto custom-scrollbar">
                   {renderView(currentItems)}
                 </div>
 
                 {/* Pagination Footer */}
-                <div className="px-4 py-3 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between bg-gradient-to-r from-slate-50/80 to-white dark:to-slate-900 shrink-0">
-                  <div className="flex items-center gap-4">
+                <div className="px-4 py-3 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-900/70 shrink-0">
+                  <div className="flex items-center gap-3 sm:gap-4">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-400 font-medium">Afișează:</span>
-                      <select
-                        className="text-xs border border-slate-200 dark:border-slate-700 rounded-2xl px-2 py-1.5 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all cursor-pointer font-medium text-slate-600 dark:text-slate-400 shadow-sm"
-                        value={itemsPerPage}
-                        onChange={(e) => {
-                          const val = e.target.value;
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Afișează:</span>
+                      <Select
+                        value={String(itemsPerPage)}
+                        onValueChange={(val) => {
                           const newItemsPerPage = val === 'all' ? 'all' : parseInt(val);
                           setItemsPerPage(newItemsPerPage);
                           localStorage.setItem('contentItemsPerPage', val);
                           setCurrentPage(1);
                         }}
                       >
-                        <option value={10}>10</option>
-                        <option value={25}>25</option>
-                        <option value={50}>50</option>
-                        <option value={100}>100</option>
-                        <option value="all">Toate</option>
-                      </select>
+                        <SelectTrigger
+                          aria-label="Elemente pe pagină"
+                          className="w-20 h-9 md:h-8 text-xs font-semibold tabular-nums rounded-full px-3"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="10">10</SelectItem>
+                          <SelectItem value="25">25</SelectItem>
+                          <SelectItem value="50">50</SelectItem>
+                          <SelectItem value="100">100</SelectItem>
+                          <SelectItem value="all">Toate</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs text-slate-400 font-medium">Pagina</span>
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl px-2.5 py-1 shadow-sm min-w-[2.5rem] text-center">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      <span>Pagina</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-full px-2.5 py-1 shadow-sm min-w-[2.25rem] text-center">
                         {currentPage}
                       </span>
-                      <span className="text-xs text-slate-400 font-medium">din {totalPages}</span>
+                      <span>din {totalPages}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5">
                     <Button
+                      type="button"
                       variant="outline"
-                      size="sm"
+                      size="icon"
                       disabled={currentPage === 1}
                       onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                      className="h-8 px-3 text-xs font-semibold rounded-full border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50 hover:border-slate-300 dark:border-slate-600 transition-all disabled:opacity-40"
+                      aria-label="Pagina anterioară"
+                      title="Pagina anterioară"
+                      className="h-10 w-10 md:h-8 md:w-8 rounded-full border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40"
                     >
-                      ← Anterior
+                      <ChevronLeft className="w-4 h-4" />
                     </Button>
                     <Button
+                      type="button"
                       variant="outline"
-                      size="sm"
+                      size="icon"
                       disabled={currentPage === totalPages}
                       onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                      className="h-8 px-3 text-xs font-semibold rounded-full border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 dark:bg-slate-800/50 hover:border-slate-300 dark:border-slate-600 transition-all disabled:opacity-40"
+                      aria-label="Pagina următoare"
+                      title="Pagina următoare"
+                      className="h-10 w-10 md:h-8 md:w-8 rounded-full border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40"
                     >
-                      Următor →
+                      <ChevronRight className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
@@ -2523,6 +2697,7 @@ export const Content = () => {
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="Introdu titlul..."
+                  className="rounded-full text-base md:text-sm"
                   required
                 />
               </div>
@@ -2596,7 +2771,7 @@ export const Content = () => {
 
             <div className="py-4 space-y-4">
               <p className="text-slate-600 dark:text-slate-400">
-                Sigur dorești să ștergi fișierul <span className="font-semibold text-slate-900">"{itemToDelete?.title}"</span>?
+                Sigur dorești să ștergi fișierul <span className="font-semibold text-slate-900 dark:text-white">"{itemToDelete?.title}"</span>?
               </p>
 
               {isCheckingUsage ? (
@@ -2606,12 +2781,12 @@ export const Content = () => {
                 </div>
               ) : (
                 (usageInfo.screens.length > 0 || usageInfo.playlists.length > 0) && (
-                  <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 space-y-4 shadow-sm">
-                    <div className="flex items-start gap-3 text-rose-800 font-bold text-base">
-                      <span className="text-xl">⚠️</span>
+                  <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded-2xl p-5 space-y-4 shadow-sm">
+                    <div className="flex items-start gap-3 text-rose-800 dark:text-rose-200 font-bold text-base">
+                      <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                       <p>Fișierul rulează pe ecrane sau este într-un playlist!</p>
                     </div>
-                    <div className="space-y-2 text-sm text-rose-700 bg-white/50 dark:bg-slate-900/50 p-3 rounded-xl border border-rose-100">
+                    <div className="space-y-2 text-sm text-rose-700 dark:text-rose-300 bg-white/50 dark:bg-slate-900/60 p-3 rounded-xl border border-rose-100 dark:border-rose-800/50">
                       {usageInfo.screens.length > 0 && (
                         <div>
                           <span className="font-bold">Ecrane:</span> {usageInfo.screens.map(s => s.name).join(', ')}
@@ -2624,7 +2799,7 @@ export const Content = () => {
                       )}
                     </div>
                     
-                    <div className="mt-4 pt-4 border-t border-rose-200/60">
+                    <div className="mt-4 pt-4 border-t border-rose-200/60 dark:border-rose-800/50">
                       <label className="flex items-start gap-3 cursor-pointer group">
                         <input 
                           type="checkbox" 
@@ -2632,7 +2807,7 @@ export const Content = () => {
                           checked={forceDeleteConfirm}
                           onChange={(e) => setForceDeleteConfirm(e.target.checked)}
                         />
-                        <span className="text-sm font-bold text-rose-900 leading-tight">
+                        <span className="text-sm font-bold text-rose-900 dark:text-rose-200 leading-tight">
                           Da, sunt de acord să scot automat fișierul din aceste locații pentru a-l putea șterge definitiv.
                         </span>
                       </label>
