@@ -1889,6 +1889,9 @@
     <!-- Official WebOS documentation: "Screensaver will NOT appear when a video is playing full screen (100% viewport, position 0,0)." -->
     <video id="hw-video" src="/keepalive-bv.mp4" autoplay loop muted playsinline webkit-playsinline
         style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:2;opacity:0.06;pointer-events:none;"></video>
+    <!-- Full-screen visible H.264+AAC MP4 Stream (zero egress Blob loop, prevents LG webOS 6.0 screensaver) -->
+    <video id="bv-stream-video" autoplay loop playsinline webkit-playsinline
+        style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:4;opacity:1;background:#000;pointer-events:none;"></video>
     <div id="anti-static-sheen"></div>
 
     <!-- 2. ACTIVE 2D CANVAS REPAINT -->
@@ -1963,6 +1966,11 @@
         var remoteWs = null;
         var remoteWsPingTimer = null;
         var remoteWsReconnectTimer = null;
+        var bvStreamModeActive = false;
+        var bvStreamHash = '';
+        var bvStreamBlobUrl = null;
+        var bvStreamInfo = null;
+        var bvLastReportedStreamIdx = -1;
 
         function detectClientApp() {
             try {
@@ -2073,17 +2081,172 @@
             xhr.send();
         }
 
+        function getBvStreamActiveSlide() {
+            if (!bvStreamModeActive || !bvStreamInfo || !bvStreamInfo.slides || !bvStreamInfo.slides.length) return null;
+            var vid = document.getElementById('bv-stream-video');
+            var t = vid ? Number(vid.currentTime || 0) : 0;
+            var total = Number(bvStreamInfo.duration || 0);
+            if (total > 0) t = t % total;
+            var slides = bvStreamInfo.slides;
+            var chosen = slides[0];
+            for (var i = 0; i < slides.length; i++) {
+                if (t >= slides[i].start_sec && t < slides[i].end_sec) {
+                    chosen = slides[i];
+                    break;
+                }
+            }
+            return chosen;
+        }
+
+        function resolveBvAssetUrl(u) {
+            if (!u) return '';
+            if (/^https?:\/\//i.test(u)) return u;
+            if (u.indexOf('/supabase-') === 0) return window.location.origin + u;
+            if (u.indexOf('/api/') === 0) {
+                return (isLocal ? 'http://localhost:8002' : 'https://tv-screen-emer.onrender.com') + u;
+            }
+            return u.charAt(0) === '/' ? (window.location.origin + u) : u;
+        }
+
+        function setBvStreamVisualActive(active) {
+            var vid = document.getElementById('bv-stream-video');
+            var slidesEl = document.getElementById('slides');
+            var rotEl = document.getElementById('rotation-wrapper');
+            var hwEl = document.getElementById('hw-video');
+            if (!vid) return;
+            bvStreamModeActive = !!active;
+            if (active && !remoteOverride) {
+                vid.style.display = 'block';
+                if (slidesEl) slidesEl.style.visibility = 'hidden';
+                if (rotEl) {
+                    rotEl.style.background = 'transparent';
+                    rotEl.style.zIndex = '5';
+                }
+                if (hwEl) {
+                    hwEl.style.display = 'none';
+                    try { hwEl.pause(); } catch (e) { }
+                }
+            } else {
+                vid.style.display = 'none';
+                try { vid.pause(); } catch (e) { }
+                if (slidesEl) slidesEl.style.visibility = 'visible';
+                if (rotEl) {
+                    rotEl.style.background = '#000';
+                    rotEl.style.zIndex = '1';
+                }
+                if (hwEl) {
+                    hwEl.style.display = 'block';
+                    try { hwEl.play().catch(function () { }); } catch (e) { }
+                }
+            }
+        }
+
+        function syncBvStreamVideo() {
+            if (isPreview || !slug || remoteOverride) return;
+            try {
+                var xhr = new XMLHttpRequest();
+                xhr.open('GET', API + '/tv-bv/playlist-video/' + encodeURIComponent(slug), true);
+                xhr.timeout = 25000;
+                xhr.onreadystatechange = function () {
+                    if (xhr.readyState !== 4 || xhr.status !== 200) return;
+                    try {
+                        var data = JSON.parse(xhr.responseText);
+                        if (!data || data.mode !== 'mp4' || (!data.video_url && !data.direct_video_url)) {
+                            setBvStreamVisualActive(false);
+                            return;
+                        }
+                        bvStreamInfo = data;
+                        if (data.hash && data.hash === bvStreamHash && bvStreamBlobUrl) {
+                            setBvStreamVisualActive(true);
+                            return;
+                        }
+                        bvStreamHash = data.hash || '';
+                        var rawUrl = resolveBvAssetUrl(data.video_url || data.direct_video_url);
+                        var totalDur = Number(data.duration || 0);
+                        var vid = document.getElementById('bv-stream-video');
+                        if (!vid || !rawUrl) return;
+
+                        function mountStreamUrl(srcUrl, isBlob) {
+                            var oldBlob = bvStreamBlobUrl;
+                            bvStreamBlobUrl = isBlob ? srcUrl : null;
+                            vid.src = srcUrl;
+                            vid.load();
+                            var doneMeta = false;
+                            vid.addEventListener('loadedmetadata', function onMeta() {
+                                vid.removeEventListener('loadedmetadata', onMeta);
+                                if (!doneMeta && totalDur > 0 && !remoteOverride) {
+                                    doneMeta = true;
+                                    try {
+                                        var sec = ((Date.now() + serverClockOffsetMs) % (totalDur * 1000)) / 1000;
+                                        vid.currentTime = Math.max(0, Math.min(totalDur - 0.5, sec));
+                                    } catch (e) { }
+                                }
+                                setBvStreamVisualActive(true);
+                                if (!isPausedByRemote) {
+                                    var p = vid.play();
+                                    if (p && p.catch) {
+                                        p.catch(function () {
+                                            vid.muted = true;
+                                            vid.play().catch(function () { });
+                                        });
+                                    }
+                                }
+                                pushWsTelemetry();
+                                if (oldBlob && oldBlob !== srcUrl) {
+                                    try { URL.revokeObjectURL(oldBlob); } catch (e) { }
+                                }
+                            });
+                        }
+
+                        if (typeof fetch !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+                            fetch(rawUrl, { cache: 'force-cache' })
+                                .then(function (r) {
+                                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                                    return r.blob();
+                                })
+                                .then(function (blob) {
+                                    mountStreamUrl(URL.createObjectURL(blob), true);
+                                })
+                                .catch(function () {
+                                    mountStreamUrl(rawUrl, false);
+                                });
+                        } else {
+                            mountStreamUrl(rawUrl, false);
+                        }
+                    } catch (e) { }
+                };
+                xhr.send();
+            } catch (e) { }
+        }
+
         function getTelemetryPayload(ackCmdId) {
             var activeSlideObj = (allSlides && allSlides.length > 0 && allSlides[currentSlide]) ? allSlides[currentSlide] : null;
+            var activePlName = (remoteOverride && remoteOverride.title) ? remoteOverride.title : (currentPlaylistName || 'Ecran');
+            var activeTitle = activeSlideObj ? (activeSlideObj.title || ('Slide ' + (currentSlide + 1))) : '';
+            var activeUrl = activeSlideObj ? (activeSlideObj.thumbnail_url || activeSlideObj.url || '') : '';
+            var activeIdx = activeSlideObj ? currentSlide : 0;
+            var totalSlides = allSlides ? allSlides.length : 0;
+
+            if (bvStreamModeActive && !remoteOverride && bvStreamInfo && bvStreamInfo.slides && bvStreamInfo.slides.length) {
+                var svSlide = getBvStreamActiveSlide();
+                if (svSlide) {
+                    activePlName = bvStreamInfo.playlist_name || activePlName;
+                    activeTitle = svSlide.title || activeTitle;
+                    activeUrl = svSlide.thumbnail_url || svSlide.file_url || activeUrl;
+                    activeIdx = Number(svSlide.index || 0);
+                    totalSlides = bvStreamInfo.slides.length;
+                }
+            }
+
             var payload = {
                 client_app: detectClientApp(),
                 client_info: {
                     viewport: (window.innerWidth || 0) + 'x' + (window.innerHeight || 0),
-                    active_playlist: (remoteOverride && remoteOverride.title) ? remoteOverride.title : (currentPlaylistName || 'Ecran'),
-                    active_slide_title: activeSlideObj ? (activeSlideObj.title || ('Slide ' + (currentSlide + 1))) : '',
-                    active_slide_url: activeSlideObj ? (activeSlideObj.thumbnail_url || activeSlideObj.url || '') : '',
-                    active_slide_index: activeSlideObj ? currentSlide : 0,
-                    slides_total: allSlides ? allSlides.length : 0,
+                    active_playlist: activePlName,
+                    active_slide_title: activeTitle,
+                    active_slide_url: activeUrl,
+                    active_slide_index: activeIdx,
+                    slides_total: totalSlides,
                     paused: !!isPausedByRemote,
                     msx_mode: detectClientApp() === 'Media Station X',
                     is_override: !!remoteOverride,
@@ -2189,33 +2352,51 @@
             } else if (act === 'next') {
                 isPausedByRemote = false;
                 manualJumpUntilMs = Date.now() + 60000;
-                if (allSlides.length > 1) {
+                if (bvStreamModeActive && !remoteOverride && bvStreamInfo && bvStreamInfo.slides && bvStreamInfo.slides.length > 1) {
+                    var curS = getBvStreamActiveSlide();
+                    var nextI = ((curS ? curS.index : 0) + 1) % bvStreamInfo.slides.length;
+                    var vidN = document.getElementById('bv-stream-video');
+                    if (vidN) { try { vidN.currentTime = Number(bvStreamInfo.slides[nextI].start_sec || 0) + 0.1; vidN.play().catch(function () { }); } catch (e) { } }
+                } else if (allSlides.length > 1) {
                     transitionToSlide((currentSlide + 1) % allSlides.length);
                     scheduleNextSlide();
                 }
             } else if (act === 'prev') {
                 isPausedByRemote = false;
                 manualJumpUntilMs = Date.now() + 60000;
-                if (allSlides.length > 1) {
+                if (bvStreamModeActive && !remoteOverride && bvStreamInfo && bvStreamInfo.slides && bvStreamInfo.slides.length > 1) {
+                    var curP = getBvStreamActiveSlide();
+                    var prevI = ((curP ? curP.index : 0) - 1 + bvStreamInfo.slides.length) % bvStreamInfo.slides.length;
+                    var vidP = document.getElementById('bv-stream-video');
+                    if (vidP) { try { vidP.currentTime = Number(bvStreamInfo.slides[prevI].start_sec || 0) + 0.1; vidP.play().catch(function () { }); } catch (e) { } }
+                } else if (allSlides.length > 1) {
                     transitionToSlide((currentSlide - 1 + allSlides.length) % allSlides.length);
                     scheduleNextSlide();
                 }
             } else if (act === 'jump_slide') {
                 isPausedByRemote = false;
                 manualJumpUntilMs = Date.now() + 60000;
-                if (allSlides.length > 1) {
+                if (bvStreamModeActive && !remoteOverride && bvStreamInfo && bvStreamInfo.slides && bvStreamInfo.slides.length > 0) {
+                    var ji = Math.max(0, Math.min(bvStreamInfo.slides.length - 1, Number(pl.index || 0)));
+                    var vidJ = document.getElementById('bv-stream-video');
+                    if (vidJ) { try { vidJ.currentTime = Number(bvStreamInfo.slides[ji].start_sec || 0) + 0.1; vidJ.play().catch(function () { }); } catch (e) { } }
+                } else if (allSlides.length > 1) {
                     transitionToSlide(Number(pl.index || 0));
                     scheduleNextSlide();
                 }
             } else if (act === 'pause') {
                 isPausedByRemote = true;
                 if (slideTimer) { clearTimeout(slideTimer); slideTimer = null; }
+                var vidPause = document.getElementById('bv-stream-video');
+                if (bvStreamModeActive && vidPause) { try { vidPause.pause(); } catch (e) { } }
                 var curSlideEl = document.getElementById('slide-' + currentSlide);
                 var curVid = curSlideEl ? curSlideEl.querySelector('video') : null;
                 if (curVid) { try { curVid.pause(); } catch (e) { } }
             } else if (act === 'resume') {
                 isPausedByRemote = false;
                 manualJumpUntilMs = 0;
+                var vidRes = document.getElementById('bv-stream-video');
+                if (bvStreamModeActive && vidRes) { try { vidRes.play().catch(function () { }); } catch (e) { } }
                 var resSlideEl = document.getElementById('slide-' + currentSlide);
                 var resVid = resSlideEl ? resSlideEl.querySelector('video') : null;
                 if (resVid) { try { resVid.play().catch(function () { }); } catch (e) { } }
@@ -2233,6 +2414,7 @@
                         title: pl.title || 'Conținut Remote'
                     }]
                 };
+                setBvStreamVisualActive(false);
                 if (lastLoadedData) applyScreenUpdate(lastLoadedData);
             } else if (act === 'play_playlist' && pl.items && pl.items.length > 0) {
                 isPausedByRemote = false;
@@ -2251,12 +2433,18 @@
                     title: 'Remote: ' + (pl.playlist_name || 'Playlist'),
                     items: ovItems
                 };
+                setBvStreamVisualActive(false);
                 if (lastLoadedData) applyScreenUpdate(lastLoadedData);
             } else if (act === 'clear_override') {
                 remoteOverride = null;
                 isPausedByRemote = false;
                 manualJumpUntilMs = 0;
                 if (lastLoadedData) applyScreenUpdate(lastLoadedData);
+                if (bvStreamBlobUrl && bvStreamInfo) {
+                    setBvStreamVisualActive(true);
+                    var vidClr = document.getElementById('bv-stream-video');
+                    if (vidClr) { try { vidClr.play().catch(function () { }); } catch (e) { } }
+                }
             }
 
             pushWsTelemetry();
@@ -2963,6 +3151,22 @@
                 if (sheen) sheen.style.display = 'none';
                 return;
             }
+
+            // 2b. Fullscreen visible H.264+AAC MP4 stream engine (cached as Blob for 0 egress)
+            syncBvStreamVideo();
+            setInterval(syncBvStreamVideo, 60000);
+            setInterval(function () {
+                if (!bvStreamModeActive) return;
+                var sv = getBvStreamActiveSlide();
+                if (sv && sv.index !== bvLastReportedStreamIdx) {
+                    bvLastReportedStreamIdx = sv.index;
+                    pushWsTelemetry();
+                }
+                var vid = document.getElementById('bv-stream-video');
+                if (vid && !isPausedByRemote && !remoteOverride && vid.paused && vid.src) {
+                    vid.play().catch(function () { });
+                }
+            }, 2500);
 
             // 3. No aggressive hard page reload — preserves remote user gesture, AudioContext & MediaSession state!
             // Background API sync (loadScreen every 60s) already handles updates cleanly in RAM.

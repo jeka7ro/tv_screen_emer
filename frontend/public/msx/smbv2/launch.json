@@ -1,7 +1,7 @@
 {
   "type": "pages",
   "headline": "Brașov — Ecran 2 (smbv2)",
-  "action": "link:https://smr.onl/display/smbv2?msx=1",
+  "action": "video:plugin:https://smr.onl/msx-bv-player.html?slug=smbv2",
   "pages": [
     {
       "items": [
@@ -9,19 +9,28 @@
           "type": "default",
           "layout": "0,0,4,3",
           "color": "msx-glass",
-          "icon": "msx-white-soft:tv",
-          "title": "Pornește Ecran 2 (Web Live)",
-          "titleFooter": "Efecte + Sincronizare + Telecomandă Live",
-          "action": "link:https://smr.onl/display/smbv2?msx=1"
+          "icon": "msx-white-soft:play-circle",
+          "title": "Video Nativ MSX (Anti-Standby)",
+          "titleFooter": "Player video H.264 hardware + Telecomandă Live",
+          "action": "video:plugin:https://smr.onl/msx-bv-player.html?slug=smbv2"
         },
         {
           "type": "default",
           "layout": "4,0,4,3",
           "color": "msx-glass",
-          "icon": "msx-white-soft:slideshow",
-          "title": "Slideshow Nativ MSX (Rezervă)",
-          "titleFooter": "Rulează nativ în playerul MSX",
-          "action": "slideshow:https://tv-screen-emer.onrender.com/api/msx/slideshow/smbv2"
+          "icon": "msx-white-soft:tv",
+          "title": "Ecran Web Live (Rezervă)",
+          "titleFooter": "Mod web cu efecte + video loop fullscreen",
+          "action": "link:https://smr.onl/display/smbv2?msx=1"
+        },
+        {
+          "type": "default",
+          "layout": "8,0,4,3",
+          "color": "msx-glass",
+          "icon": "msx-white-soft:movie",
+          "title": "Stream Direct MP4 (MSX Pur)",
+          "titleFooter": "Redare directă MP4 din CDN R2",
+          "action": "video:https://tv-screen-emer.onrender.com/api/tv-bv/msx-video/smbv2.mp4"
         }
       ]
     }

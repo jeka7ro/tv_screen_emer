@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+    <meta http-equiv="cache-control" content="no-cache,no-store,must-revalidate" />
+    <meta http-equiv="pragma" content="no-cache" />
+    <title>MSX Brașov Video Player</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+            cursor: none;
+        }
+        #player {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            opacity: 1;
+            z-index: 1;
+            background: #000;
+        }
+        #override-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            background: #000;
+            display: none;
+        }
+        #override-layer img,
+        #override-layer video,
+        #override-layer iframe {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border: 0;
+            display: block;
+        }
+        #boot-status {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 255, 255, 0.72);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 16px;
+            letter-spacing: 0.02em;
+            z-index: 20;
+            text-align: center;
+        }
+    </style>
+    <script type="text/javascript" src="/msx/tvx-plugin.min.js"></script>
+</head>
+<body>
+    <video id="player" playsinline="playsinline" autoplay="autoplay" loop="loop"></video>
+    <div id="override-layer"></div>
+    <div id="boot-status">Se pregătește fluxul video...</div>
+
+    <script>
+    (function () {
+        var params = new URLSearchParams(window.location.search);
+        var slug = (params.get('slug') || 'smbv1').replace(/[^a-zA-Z0-9_-]/g, '');
+        var isLocal = (
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1' ||
+            window.location.protocol === 'file:'
+        );
+        var API = isLocal ? 'http://localhost:8002/api' : 'https://tv-screen-emer.onrender.com/api';
+        var API_HOST = isLocal ? 'http://localhost:8002' : 'https://tv-screen-emer.onrender.com';
+        var WS_BASE = isLocal ? 'ws://localhost:8002/api' : 'wss://tv-screen-emer.onrender.com/api';
+
+        var player = document.getElementById('player');
+        var overrideLayer = document.getElementById('override-layer');
+        var bootStatus = document.getElementById('boot-status');
+
+        var currentScreenId = null;
+        var currentHash = null;
+        var currentBlobUrl = null;
+        var videoInfo = null; // { duration, playlist_name, slides }
+        var isPausedByRemote = false;
+        var remoteOverride = null; // { title, items, index, timer }
+        var remoteWs = null;
+        var remoteWsReconnectTimer = null;
+        var remoteWsPingTimer = null;
+        var handledCommandIds = {};
+        var hasVideoStarted = false;
+        var tvxPlayerWrapper = null;
+
+        function resolveAssetUrl(u) {
+            if (!u) return '';
+            if (/^https?:\/\//i.test(u)) return u;
+            if (u.indexOf('/supabase-') === 0) {
+                return window.location.origin + u;
+            }
+            if (u.indexOf('/api/') === 0) {
+                return API_HOST + u;
+            }
+            return u.charAt(0) === '/' ? (window.location.origin + u) : u;
+        }
+
+        function hideBoot() {
+            if (bootStatus) bootStatus.style.display = 'none';
+        }
+
+        function getCurrentSlideMeta() {
+            if (remoteOverride && remoteOverride.items && remoteOverride.items.length > 0) {
+                var oIdx = remoteOverride.index || 0;
+                var oItem = remoteOverride.items[oIdx] || remoteOverride.items[0];
+                return {
+                    playlist: remoteOverride.title || 'Remote',
+                    title: oItem.title || ('Slide ' + (oIdx + 1)),
+                    url: oItem.thumbnail_url || oItem.file_url || '',
+                    index: oIdx,
+                    total: remoteOverride.items.length,
+                    is_override: true
+                };
+            }
+            var slides = (videoInfo && videoInfo.slides) || [];
+            var totalDur = (videoInfo && videoInfo.duration) || 0;
+            if (!slides.length) {
+                return {
+                    playlist: (videoInfo && videoInfo.playlist_name) || 'Brașov',
+                    title: '',
+                    url: '',
+                    index: 0,
+                    total: 0,
+                    is_override: false
+                };
+            }
+            var t = Number(player.currentTime || 0);
+            if (totalDur > 0) t = t % totalDur;
+            var active = slides[0];
+            for (var i = 0; i < slides.length; i++) {
+                if (t >= slides[i].start_sec && t < slides[i].end_sec) {
+                    active = slides[i];
+                    break;
+                }
+            }
+            return {
+                playlist: (videoInfo && videoInfo.playlist_name) || 'Playlist',
+                title: active.title || ('Slide ' + (active.index + 1)),
+                url: active.thumbnail_url || active.file_url || '',
+                index: active.index || 0,
+                total: slides.length,
+                is_override: false
+            };
+        }
+
+        function getTelemetryPayload(ackCmdId) {
+            var meta = getCurrentSlideMeta();
+            var payload = {
+                client_app: 'Media Station X',
+                client_info: {
+                    viewport: (window.innerWidth || 0) + 'x' + (window.innerHeight || 0),
+                    active_playlist: meta.playlist,
+                    active_slide_title: meta.title,
+                    active_slide_url: meta.url,
+                    active_slide_index: meta.index,
+                    slides_total: meta.total,
+                    paused: !!isPausedByRemote,
+                    msx_mode: true,
+                    is_override: !!meta.is_override,
+                    current_url: window.location.href
+                }
+            };
+            if (ackCmdId) payload.ack_cmd_id = ackCmdId;
+            return payload;
+        }
+
+        function pushWsTelemetry() {
+            try {
+                if (remoteWs && remoteWs.readyState === 1) {
+                    var tp = getTelemetryPayload(null);
+                    tp.type = 'telemetry';
+                    remoteWs.send(JSON.stringify(tp));
+                }
+            } catch (e) { }
+        }
+
+        function sendHeartbeat(ackCmdId) {
+            if (!currentScreenId) return;
+            try {
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', API + '/screens/' + currentScreenId + '/heartbeat', true);
+                xhr.setRequestHeader('Content-Type', 'application/json');
+                xhr.timeout = 8000;
+                xhr.onreadystatechange = function () {
+                    if (xhr.readyState === 4 && xhr.status === 200) {
+                        try {
+                            var resp = JSON.parse(xhr.responseText);
+                            if (resp && resp.pending_command) {
+                                executeRemoteCommand(resp.pending_command);
+                            }
+                        } catch (e) { }
+                    }
+                };
+                xhr.send(JSON.stringify(getTelemetryPayload(ackCmdId || null)));
+            } catch (e) { }
+        }
+
+        function connectRemoteSocket() {
+            if (!slug || typeof WebSocket === 'undefined') return;
+            if (remoteWs && (remoteWs.readyState === 0 || remoteWs.readyState === 1)) return;
+            try {
+                remoteWs = new WebSocket(WS_BASE + '/ws/screen/' + encodeURIComponent(slug));
+                remoteWs.onopen = function () {
+                    pushWsTelemetry();
+                    if (remoteWsPingTimer) clearInterval(remoteWsPingTimer);
+                    remoteWsPingTimer = setInterval(function () {
+                        try {
+                            if (remoteWs && remoteWs.readyState === 1) {
+                                remoteWs.send(JSON.stringify({ type: 'ping' }));
+                            }
+                        } catch (e) { }
+                    }, 25000);
+                };
+                remoteWs.onmessage = function (evt) {
+                    try {
+                        var msg = JSON.parse(evt.data);
+                        if (!msg) return;
+                        if (msg.type === 'connected') {
+                            if (msg.screen_id) currentScreenId = msg.screen_id;
+                            if (msg.pending_command) executeRemoteCommand(msg.pending_command);
+                            pushWsTelemetry();
+                        } else if (msg.type === 'command' && msg.command) {
+                            executeRemoteCommand(msg.command);
+                        }
+                    } catch (e) { }
+                };
+                remoteWs.onclose = remoteWs.onerror = function () {
+                    if (remoteWsPingTimer) { clearInterval(remoteWsPingTimer); remoteWsPingTimer = null; }
+                    if (remoteWsReconnectTimer) clearTimeout(remoteWsReconnectTimer);
+                    remoteWsReconnectTimer = setTimeout(connectRemoteSocket, 5000);
+                };
+            } catch (e) {
+                if (remoteWsReconnectTimer) clearTimeout(remoteWsReconnectTimer);
+                remoteWsReconnectTimer = setTimeout(connectRemoteSocket, 8000);
+            }
+        }
+
+        function renderOverrideLayer() {
+            if (!remoteOverride || !remoteOverride.items || !remoteOverride.items.length) {
+                overrideLayer.style.display = 'none';
+                overrideLayer.innerHTML = '';
+                if (!isPausedByRemote) {
+                    try { player.play().catch(function () { }); } catch (e) { }
+                }
+                return;
+            }
+            var idx = remoteOverride.index || 0;
+            var item = remoteOverride.items[idx] || remoteOverride.items[0];
+            overrideLayer.innerHTML = '';
+            var srcUrl = resolveAssetUrl(item.file_url);
+            if ((item.type || '').toLowerCase() === 'video') {
+                var v = document.createElement('video');
+                v.src = srcUrl;
+                v.autoplay = true;
+                v.loop = true;
+                v.muted = true;
+                v.playsInline = true;
+                overrideLayer.appendChild(v);
+                v.play().catch(function () { });
+            } else if ((item.type || '').toLowerCase() === 'web') {
+                var ifr = document.createElement('iframe');
+                ifr.src = srcUrl;
+                overrideLayer.appendChild(ifr);
+            } else {
+                var im = document.createElement('img');
+                im.src = srcUrl;
+                overrideLayer.appendChild(im);
+            }
+            overrideLayer.style.display = 'block';
+        }
+
+        function stepVideoSlide(delta) {
+            var slides = (videoInfo && videoInfo.slides) || [];
+            if (!slides.length) return;
+            var meta = getCurrentSlideMeta();
+            var targetIdx = (meta.index + delta + slides.length) % slides.length;
+            jumpToVideoSlide(targetIdx);
+        }
+
+        function jumpToVideoSlide(idx) {
+            var slides = (videoInfo && videoInfo.slides) || [];
+            if (!slides.length) return;
+            var clamped = Math.max(0, Math.min(slides.length - 1, Number(idx || 0)));
+            var targetSec = Number(slides[clamped].start_sec || 0) + 0.1;
+            try {
+                player.currentTime = targetSec;
+                if (!isPausedByRemote) {
+                    var p = player.play();
+                    if (p && p.catch) p.catch(function () { });
+                }
+            } catch (e) { }
+        }
+
+        function executeRemoteCommand(cmd) {
+            if (!cmd || !cmd.cmd_id) return;
+            if (handledCommandIds[cmd.cmd_id]) return;
+            handledCommandIds[cmd.cmd_id] = true;
+
+            try {
+                if (remoteWs && remoteWs.readyState === 1) {
+                    remoteWs.send(JSON.stringify({ type: 'ack', cmd_id: cmd.cmd_id }));
+                }
+            } catch (e) { }
+
+            var act = cmd.action;
+            var pl = cmd.payload || {};
+            if (act === 'reload') {
+                sendHeartbeat(cmd.cmd_id);
+                setTimeout(function () { window.location.reload(); }, 350);
+                return;
+            } else if (act === 'pause') {
+                isPausedByRemote = true;
+                try { player.pause(); } catch (e) { }
+            } else if (act === 'resume') {
+                isPausedByRemote = false;
+                try { player.play().catch(function () { }); } catch (e) { }
+            } else if (act === 'next') {
+                isPausedByRemote = false;
+                if (remoteOverride && remoteOverride.items && remoteOverride.items.length > 1) {
+                    remoteOverride.index = ((remoteOverride.index || 0) + 1) % remoteOverride.items.length;
+                    renderOverrideLayer();
+                } else {
+                    stepVideoSlide(1);
+                }
+            } else if (act === 'prev') {
+                isPausedByRemote = false;
+                if (remoteOverride && remoteOverride.items && remoteOverride.items.length > 1) {
+                    remoteOverride.index = ((remoteOverride.index || 0) - 1 + remoteOverride.items.length) % remoteOverride.items.length;
+                    renderOverrideLayer();
+                } else {
+                    stepVideoSlide(-1);
+                }
+            } else if (act === 'jump_slide') {
+                isPausedByRemote = false;
+                if (remoteOverride && remoteOverride.items) {
+                    remoteOverride.index = Number(pl.index || 0);
+                    renderOverrideLayer();
+                } else {
+                    jumpToVideoSlide(pl.index || 0);
+                }
+            } else if (act === 'play_content' && pl.file_url) {
+                isPausedByRemote = false;
+                if (remoteOverride && remoteOverride.timer) clearInterval(remoteOverride.timer);
+                remoteOverride = {
+                    title: 'Remote: ' + (pl.title || 'Conținut'),
+                    index: 0,
+                    items: [{
+                        title: pl.title || 'Conținut Remote',
+                        type: pl.type || 'image',
+                        file_url: pl.file_url,
+                        thumbnail_url: pl.thumbnail_url || '',
+                        duration: Number(pl.duration) || 30
+                    }]
+                };
+                renderOverrideLayer();
+            } else if (act === 'play_playlist' && pl.items && pl.items.length > 0) {
+                isPausedByRemote = false;
+                if (remoteOverride && remoteOverride.timer) clearInterval(remoteOverride.timer);
+                remoteOverride = {
+                    title: 'Remote: ' + (pl.playlist_name || 'Playlist'),
+                    index: 0,
+                    items: pl.items
+                };
+                renderOverrideLayer();
+                if (pl.items.length > 1) {
+                    remoteOverride.timer = setInterval(function () {
+                        if (isPausedByRemote || !remoteOverride) return;
+                        remoteOverride.index = (remoteOverride.index + 1) % remoteOverride.items.length;
+                        renderOverrideLayer();
+                        pushWsTelemetry();
+                    }, Math.max(4, Number(pl.items[0].duration || 10)) * 1000);
+                }
+            } else if (act === 'clear_override') {
+                if (remoteOverride && remoteOverride.timer) clearInterval(remoteOverride.timer);
+                remoteOverride = null;
+                isPausedByRemote = false;
+                renderOverrideLayer();
+            }
+
+            pushWsTelemetry();
+            sendHeartbeat(cmd.cmd_id);
+        }
+
+        function setVideoBlobSource(rawUrl, totalDur) {
+            var resolved = resolveAssetUrl(rawUrl);
+            if (!resolved) return;
+
+            function attachAndPlay(srcUrl, isBlob) {
+                var oldBlob = currentBlobUrl;
+                currentBlobUrl = isBlob ? srcUrl : null;
+                player.src = srcUrl;
+                player.load();
+                var syncApplied = false;
+                var onMeta = function () {
+                    player.removeEventListener('loadedmetadata', onMeta);
+                    if (!syncApplied && totalDur > 0 && !remoteOverride) {
+                        syncApplied = true;
+                        var syncSec = ((Date.now() % (totalDur * 1000)) / 1000);
+                        try { player.currentTime = Math.max(0, Math.min(totalDur - 0.5, syncSec)); } catch (e) { }
+                    }
+                    hideBoot();
+                    if (!isPausedByRemote) {
+                        var p = player.play();
+                        if (p && p.catch) {
+                            p.catch(function () {
+                                player.muted = true;
+                                player.play().catch(function () { });
+                            });
+                        }
+                    }
+                    pushWsTelemetry();
+                    if (oldBlob && oldBlob !== srcUrl) {
+                        try { URL.revokeObjectURL(oldBlob); } catch (e) { }
+                    }
+                };
+                player.addEventListener('loadedmetadata', onMeta);
+            }
+
+            // Download ONCE into memory Blob -> 0 egress & 0 bandwidth on infinite loop!
+            if (typeof fetch !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+                fetch(resolved, { cache: 'force-cache' })
+                    .then(function (resp) {
+                        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                        return resp.blob();
+                    })
+                    .then(function (blob) {
+                        var blobUrl = URL.createObjectURL(blob);
+                        attachAndPlay(blobUrl, true);
+                    })
+                    .catch(function () {
+                        // Safe fallback if CORS/Blob fails on older engine
+                        attachAndPlay(resolved, false);
+                    });
+            } else {
+                attachAndPlay(resolved, false);
+            }
+        }
+
+        function syncPlaylistVideo() {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', API + '/tv-bv/playlist-video/' + encodeURIComponent(slug), true);
+            xhr.timeout = 25000;
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== 4) return;
+                if (xhr.status === 200) {
+                    try {
+                        var data = JSON.parse(xhr.responseText);
+                        if (!data) return;
+                        if (data.mode !== 'mp4') {
+                            // Playlist contains external web URL / native videos -> cleanly delegate to tv-bv.html
+                            window.location.replace('/tv-bv.html?slug=' + encodeURIComponent(slug) + '&msx=1');
+                            return;
+                        }
+                        videoInfo = data;
+                        if (data.hash && data.hash !== currentHash) {
+                            currentHash = data.hash;
+                            setVideoBlobSource(data.video_url || data.direct_video_url, Number(data.duration || 0));
+                        }
+                    } catch (e) { }
+                }
+            };
+            xhr.send();
+        }
+
+        // Resolve screen_id once via /display/{slug} (lightweight read, doesn't change other players)
+        function initScreenIdentity() {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', API + '/display/' + encodeURIComponent(slug), true);
+            xhr.timeout = 10000;
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState === 4 && xhr.status === 200) {
+                    try {
+                        var d = JSON.parse(xhr.responseText);
+                        if (d && d.screen && d.screen.id) {
+                            currentScreenId = d.screen.id;
+                            sendHeartbeat();
+                        }
+                    } catch (e) { }
+                }
+            };
+            xhr.send();
+        }
+
+        // MSX TVXVideoPlugin bridge (mirrors official benzac BackgroundPlayer!)
+        function MsxBvPluginPlayer() {
+            function notifyReadyToMsx() {
+                hideBoot();
+                if (!hasVideoStarted) {
+                    hasVideoStarted = true;
+                    try {
+                        if (window.TVXVideoPlugin) {
+                            TVXVideoPlugin.applyVolume();
+                            TVXVideoPlugin.stopLoading();
+                            TVXVideoPlugin.startPlayback(true);
+                            TVXVideoPlugin.setState(TVXVideoState.PLAYING);
+                        }
+                    } catch (e) { }
+                }
+            }
+            this.init = function () {
+                if (player.readyState >= 3) {
+                    notifyReadyToMsx();
+                }
+                player.addEventListener('canplay', notifyReadyToMsx);
+                player.addEventListener('playing', function () {
+                    hideBoot();
+                    try {
+                        if (window.TVXVideoPlugin) {
+                            TVXVideoPlugin.stopLoading();
+                            TVXVideoPlugin.setState(TVXVideoState.PLAYING);
+                        }
+                    } catch (e) { }
+                    if ('mediaSession' in navigator && navigator.mediaSession) {
+                        try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { }
+                    }
+                });
+                player.addEventListener('pause', function () {
+                    if (!isPausedByRemote && !remoteOverride) {
+                        // Self-heal unexpected OS pause
+                        setTimeout(function () {
+                            if (!isPausedByRemote && player.paused) {
+                                player.play().catch(function () { });
+                            }
+                        }, 800);
+                    }
+                });
+                player.addEventListener('ended', function () {
+                    player.currentTime = 0;
+                    if (!isPausedByRemote) player.play().catch(function () { });
+                });
+            };
+            this.ready = function () {
+                try {
+                    if (window.TVXVideoPlugin) {
+                        TVXVideoPlugin.setState(TVXVideoState.PLAYING);
+                    }
+                } catch (e) { }
+            };
+            this.dispose = function () { };
+            this.play = function () { if (!isPausedByRemote) player.play().catch(function () { }); };
+            this.pause = function () { if (isPausedByRemote) player.pause(); };
+            this.stop = function () { };
+            this.getDuration = function () { return Number(player.duration || 0); };
+            this.getPosition = function () { return Number(player.currentTime || 0); };
+            this.setPosition = function (pos) { try { player.currentTime = Number(pos || 0); } catch (e) { } };
+            this.setVolume = function (vol) { try { player.volume = Math.max(0.01, Math.min(1, Number(vol || 100) / 100)); } catch (e) { } };
+            this.getVolume = function () { return Math.round((player.volume || 1) * 100); };
+            this.setMuted = function () { /* Keep silent AAC track unmuted at lowest hardware level inside MSX */ };
+            this.isMuted = function () { return !!player.muted; };
+            this.getSpeed = function () { return Number(player.playbackRate || 1); };
+            this.setSpeed = function (sp) { try { player.playbackRate = Number(sp || 1); } catch (e) { } };
+            this.getUpdateData = function () {
+                return { position: this.getPosition(), duration: this.getDuration(), speed: this.getSpeed() };
+            };
+        }
+
+        // Track active slide changes inside the MP4 timeline to push instant WebSocket telemetry
+        var lastReportedSlideIdx = -1;
+        setInterval(function () {
+            var meta = getCurrentSlideMeta();
+            if (meta.index !== lastReportedSlideIdx && meta.total > 0) {
+                lastReportedSlideIdx = meta.index;
+                pushWsTelemetry();
+            }
+            if (!isPausedByRemote && !remoteOverride && player.src && player.paused) {
+                player.play().catch(function () { });
+            }
+        }, 2000);
+
+        // Request screen wake lock where supported
+        function requestLock() {
+            try {
+                if ('wakeLock' in navigator && navigator.wakeLock) {
+                    navigator.wakeLock.request('screen').catch(function () { });
+                }
+            } catch (e) { }
+        }
+        requestLock();
+        setInterval(requestLock, 30000);
+
+        initScreenIdentity();
+        syncPlaylistVideo();
+        connectRemoteSocket();
+        setInterval(syncPlaylistVideo, 60000);
+        setInterval(function () { sendHeartbeat(); }, 20000);
+
+        if (window.TVXPluginTools && window.TVXVideoPlugin) {
+            TVXPluginTools.onReady(function () {
+                tvxPlayerWrapper = new MsxBvPluginPlayer();
+                TVXVideoPlugin.setupPlayer(tvxPlayerWrapper);
+                TVXVideoPlugin.init();
+            });
+        } else {
+            new MsxBvPluginPlayer().init();
+        }
+    })();
+    </script>
+</body>
+</html>

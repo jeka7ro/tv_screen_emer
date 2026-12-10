@@ -2,7 +2,11 @@ import json
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Form, status, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse, RedirectResponse
+import hashlib
+import subprocess
+import tempfile
+import urllib.request
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
@@ -3470,6 +3474,366 @@ async def get_msx_slideshow(slug: str, security_code: Optional[str] = None):
         },
         "items": msx_items,
     }
+
+
+# ============ DEDICATED BRASOV ANTI-STANDBY H.264 VIDEO ENGINE ============
+# Generates a single looping 1080p H.264+AAC MP4 per playlist hash so consumer LG webOS 6.0 TVs
+# use hardware VDEC playback (suppressing screensaver/idle sleep) with zero repeated egress.
+BV_RENDER_DIR = Path(tempfile.gettempdir()) / "tv_bv_renders"
+BV_RENDER_DIR.mkdir(parents=True, exist_ok=True)
+_BV_VIDEO_CACHE: Dict[str, Dict[str, Any]] = {}
+_BV_GLOBAL_RENDER_LOCK = asyncio.Lock()
+
+
+def _bv_resolve_source_image_sync(url: str) -> bytes:
+    clean_url = (url or "").strip()
+    # Read locally stored upload files directly without HTTP overhead when applicable
+    if "/api/uploads/" in clean_url:
+        rel = clean_url.split("/api/uploads/", 1)[1].split("?", 1)[0].lstrip("/")
+        local_src = UPLOAD_DIR / rel
+        if local_src.exists() and local_src.is_file():
+            return local_src.read_bytes()
+
+    cache_key = hashlib.sha256(clean_url.encode("utf-8")).hexdigest()[:20]
+    src_cache = BV_RENDER_DIR / f"src_{cache_key}.bin"
+    if src_cache.exists() and src_cache.stat().st_size > 100:
+        return src_cache.read_bytes()
+
+    # Keep total source cache bounded
+    existing_srcs = sorted(BV_RENDER_DIR.glob("src_*.bin"), key=lambda p: p.stat().st_mtime)
+    while len(existing_srcs) >= 24:
+        old_p = existing_srcs.pop(0)
+        try:
+            old_p.unlink()
+        except Exception:
+            pass
+
+    req = urllib.request.Request(clean_url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        data = r.read()
+    if len(data) < 100:
+        raise RuntimeError(f"Downloaded image too small: {len(data)} bytes")
+    try:
+        src_cache.write_bytes(data)
+    except Exception:
+        pass
+    return data
+
+
+def _bv_prepare_slide_jpeg(raw_bytes: bytes, dest_path: Path, orientation: str, fit_mode: str) -> None:
+    from io import BytesIO
+    rot_deg = 0
+    try:
+        rot_deg = int(str(orientation or "0")) % 360
+    except Exception:
+        rot_deg = 0
+
+    tw, th = (1080, 1920) if rot_deg in (90, 270) else (1920, 1080)
+    with Image.open(BytesIO(raw_bytes)) as img:
+        img = img.convert("RGB")
+        sw, sh = img.size
+        if sw <= 0 or sh <= 0:
+            raise RuntimeError("Invalid image dimensions")
+
+        if fit_mode == "contain":
+            scale = min(tw / sw, th / sh)
+            nw, nh = max(1, int(round(sw * scale))), max(1, int(round(sh * scale)))
+            resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
+            canvas = Image.new("RGB", (tw, th), (0, 0, 0))
+            canvas.paste(resized, ((tw - nw) // 2, (th - nh) // 2))
+        else:
+            scale = max(tw / sw, th / sh)
+            nw, nh = max(tw, int(round(sw * scale))), max(th, int(round(sh * scale)))
+            resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
+            left = (nw - tw) // 2
+            top = (nh - th) // 2
+            canvas = resized.crop((left, top, left + tw, top + th))
+
+        if rot_deg == 90:
+            canvas = canvas.rotate(-90, expand=True)
+        elif rot_deg == 180:
+            canvas = canvas.rotate(-180, expand=True)
+        elif rot_deg == 270:
+            canvas = canvas.rotate(-270, expand=True)
+
+        canvas.save(dest_path, "JPEG", quality=92, optimize=True)
+
+
+def _bv_build_mp4_sync(
+    slug: str,
+    render_hash: str,
+    slides: List[Dict[str, Any]],
+    orientation: str,
+    fit_mode: str,
+    out_mp4: Path,
+) -> None:
+    import imageio_ffmpeg
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    total_dur = sum(int(s["duration"]) for s in slides)
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        seg_paths: List[Path] = []
+        for idx, slide in enumerate(slides):
+            raw = _bv_resolve_source_image_sync(slide["file_url"])
+            jpg = td_path / f"slide_{idx}.jpg"
+            _bv_prepare_slide_jpeg(raw, jpg, orientation, fit_mode)
+            seg = td_path / f"seg_{idx}.mp4"
+            dur = max(4, int(slide["duration"]))
+            subprocess.run(
+                [
+                    ffmpeg_exe, "-y", "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1",
+                    "-loop", "1", "-framerate", "5", "-t", str(dur), "-i", str(jpg),
+                    "-r", "5", "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
+                    "-x264-params", "threads=1:rc-lookahead=0:sync-lookahead=0:ref=1:bframes=0:scenecut=0",
+                    "-profile:v", "main", "-level", "4.1", "-crf", "23", "-pix_fmt", "yuv420p", "-g", "150",
+                    str(seg),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            seg_paths.append(seg)
+
+        concat_file = td_path / "concat.txt"
+        concat_file.write_text("\n".join(f"file '{p}'" for p in seg_paths), encoding="utf-8")
+        tmp_out = td_path / "final.mp4"
+        subprocess.run(
+            [
+                ffmpeg_exe, "-y", "-threads", "1",
+                "-f", "concat", "-safe", "0", "-i", str(concat_file),
+                "-f", "lavfi", "-t", str(total_dur), "-i", "anullsrc=r=44100:cl=stereo",
+                "-shortest", "-c:v", "copy", "-c:a", "aac", "-b:a", "32k",
+                "-movflags", "+faststart", str(tmp_out),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        shutil.move(str(tmp_out), str(out_mp4))
+
+
+async def _ensure_bv_playlist_video(slug: str) -> Dict[str, Any]:
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "", slug or "")
+    if not safe_slug:
+        raise HTTPException(status_code=400, detail="Invalid slug")
+
+    data = await get_display_data(safe_slug)
+    screen = data.get("screen") or {}
+    zones = data.get("zones_config") or []
+    z0 = zones[0] if zones else {}
+    orientation = str(screen.get("orientation") or "0")
+    fit_mode = str(z0.get("fit_mode") or "cover")
+    has_web_effects = False
+
+    raw_slides: List[Dict[str, Any]] = []
+    playlist_name = ""
+    for z in zones:
+        pl = z.get("playlist") or {}
+        if pl.get("content_items"):
+            playlist_name = playlist_name or pl.get("name") or ""
+            for ci in pl["content_items"]:
+                if (ci.get("type") or "").lower() != "image" or not ci.get("file_url"):
+                    return {"mode": "slideshow", "reason": "non_image_item", "slug": safe_slug}
+                raw_slides.append({
+                    "id": ci.get("id") or ci.get("content_id") or "",
+                    "title": ci.get("title") or "Slide",
+                    "file_url": ci["file_url"],
+                    "thumbnail_url": ci.get("thumbnail_url") or ci["file_url"],
+                    "duration": max(4, int(ci.get("duration_override") or ci.get("duration") or 10)),
+                })
+        single = z.get("content") or {}
+        if single.get("file_url"):
+            if (single.get("type") or "").lower() != "image":
+                return {"mode": "slideshow", "reason": "non_image_single", "slug": safe_slug}
+            playlist_name = playlist_name or single.get("title") or ""
+            raw_slides.append({
+                "id": single.get("id") or z.get("content_id") or "",
+                "title": single.get("title") or "Slide",
+                "file_url": single["file_url"],
+                "thumbnail_url": single.get("thumbnail_url") or single["file_url"],
+                "duration": max(4, int(single.get("duration") or 10)),
+            })
+
+    if not raw_slides or len(raw_slides) > 20:
+        return {"mode": "slideshow", "reason": "empty_or_too_many", "slug": safe_slug}
+
+    # Build deterministic timeline metadata for instant slide tracking & jump_slide
+    timeline: List[Dict[str, Any]] = []
+    acc = 0
+    for idx, s in enumerate(raw_slides):
+        dur = int(s["duration"])
+        timeline.append({
+            "index": idx,
+            "id": s["id"],
+            "title": s["title"],
+            "file_url": s["file_url"],
+            "thumbnail_url": s["thumbnail_url"],
+            "duration": dur,
+            "start_sec": acc,
+            "end_sec": acc + dur,
+        })
+        acc += dur
+
+    spec_payload = {
+        "slides": [(s["file_url"], s["duration"]) for s in raw_slides],
+        "orientation": orientation,
+        "fit_mode": fit_mode,
+        "ver": 1,
+    }
+    render_hash = hashlib.sha256(json.dumps(spec_payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    r2_key = f"tv-bv-renders/{safe_slug}_{render_hash}.mp4"
+    local_filename = f"{safe_slug}_{render_hash}.mp4"
+    local_mp4 = BV_RENDER_DIR / local_filename
+
+    # 1. Fast path: in-memory server cache hit (0 network calls, 0 CPU)
+    cached = _BV_VIDEO_CACHE.get(safe_slug)
+    if cached and cached.get("hash") == render_hash:
+        return {
+            **cached,
+            "slides": timeline,
+            "playlist_name": playlist_name or screen.get("name") or safe_slug,
+            "has_web_effects": has_web_effects,
+        }
+
+    # 2. Check Cloudflare R2 head_object or render strictly once under global lock
+    async with _BV_GLOBAL_RENDER_LOCK:
+        cached = _BV_VIDEO_CACHE.get(safe_slug)
+        if cached and cached.get("hash") == render_hash:
+            return {
+                **cached,
+                "slides": timeline,
+                "playlist_name": playlist_name or screen.get("name") or safe_slug,
+                "has_web_effects": has_web_effects,
+            }
+
+        use_r2 = bool(s3_client and R2_PUBLIC_URL)
+        r2_exists = False
+        if use_r2:
+            def _head_r2():
+                try:
+                    s3_client.head_object(Bucket=R2_BUCKET_NAME, Key=r2_key)
+                    return True
+                except Exception:
+                    return False
+            r2_exists = await asyncio.to_thread(_head_r2)
+
+        if not r2_exists and not (local_mp4.exists() and local_mp4.stat().st_size > 10000):
+            try:
+                await asyncio.to_thread(
+                    _bv_build_mp4_sync,
+                    safe_slug,
+                    render_hash,
+                    raw_slides,
+                    orientation,
+                    fit_mode,
+                    local_mp4,
+                )
+            except Exception as e:
+                logger.error(f"[TV-BV Video] MP4 render failed for {safe_slug}: {e}")
+                return {"mode": "slideshow", "reason": f"render_error: {e}", "slug": safe_slug}
+
+            if use_r2:
+                def _upload_and_prune():
+                    body_bytes = local_mp4.read_bytes()
+                    s3_client.put_object(
+                        Bucket=R2_BUCKET_NAME,
+                        Key=r2_key,
+                        Body=body_bytes,
+                        ContentType="video/mp4",
+                        CacheControl="public, max-age=31536000, immutable",
+                    )
+                    # Clean older rendered MP4 versions for this screen from R2
+                    try:
+                        listed = s3_client.list_objects_v2(Bucket=R2_BUCKET_NAME, Prefix=f"tv-bv-renders/{safe_slug}_")
+                        for obj in listed.get("Contents") or []:
+                            k = obj.get("Key")
+                            if k and k != r2_key:
+                                s3_client.delete_object(Bucket=R2_BUCKET_NAME, Key=k)
+                    except Exception:
+                        pass
+                    try:
+                        local_mp4.unlink()
+                    except Exception:
+                        pass
+                await asyncio.to_thread(_upload_and_prune)
+                r2_exists = True
+            else:
+                # Prune old local renders when running without R2
+                for old_f in BV_RENDER_DIR.glob(f"{safe_slug}_*.mp4"):
+                    if old_f != local_mp4:
+                        try:
+                            old_f.unlink()
+                        except Exception:
+                            pass
+
+        if use_r2 and r2_exists:
+            video_url = f"/supabase-media/{r2_key}"
+            direct_video_url = f"{R2_PUBLIC_URL}/{r2_key}"
+        else:
+            video_url = f"/api/tv-bv/local-video/{local_filename}"
+            direct_video_url = video_url
+
+        result = {
+            "mode": "mp4",
+            "slug": safe_slug,
+            "hash": render_hash,
+            "video_url": video_url,
+            "direct_video_url": direct_video_url,
+            "duration": acc,
+            "playlist_name": playlist_name or screen.get("name") or safe_slug,
+            "slides": timeline,
+            "has_web_effects": has_web_effects,
+        }
+        _BV_VIDEO_CACHE[safe_slug] = result
+        return result
+
+
+@api_router.get("/tv-bv/playlist-video/{slug}")
+async def get_bv_playlist_video(slug: str):
+    """Return cached 1080p H.264+AAC MP4 URL + slide timeline for Brasov screens."""
+    return await _ensure_bv_playlist_video(slug)
+
+
+@api_router.get("/tv-bv/local-video/{filename}")
+async def serve_bv_local_video(filename: str):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.mp4", filename or ""):
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    path = BV_RENDER_DIR / filename
+    if not path.exists() or not path.is_file():
+        raise HTTPException(status_code=404, detail="Video not found")
+    return FileResponse(
+        path,
+        media_type="video/mp4",
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
+
+@api_router.get("/tv-bv/msx-video/{slug}.mp4")
+async def redirect_bv_msx_native_video(slug: str, request: Request):
+    """Record heartbeat when MSX fetches native video and redirect straight to R2 zero-egress MP4."""
+    info = await _ensure_bv_playlist_video(slug)
+    if info.get("mode") != "mp4":
+        raise HTTPException(status_code=404, detail="Playlist cannot be rendered as pure MP4")
+    screen = await screen_get_by_slug(slug)
+    if screen:
+        await screen_update_heartbeat(
+            screen["id"],
+            "online",
+            datetime.now(timezone.utc),
+            client_app="Media Station X (Video Nativ)",
+            client_info={
+                "active_playlist": info.get("playlist_name") or "Video Nativ",
+                "active_slide_title": f"Video Loop ({len(info.get('slides') or [])} slide-uri)",
+                "slides_total": len(info.get("slides") or []),
+                "msx_mode": True,
+            },
+        )
+    target = info.get("direct_video_url") or info.get("video_url")
+    if target and target.startswith("/"):
+        base = str(request.base_url).rstrip("/")
+        target = f"{base}{target}"
+    return RedirectResponse(url=target, status_code=307)
 
 
 

@@ -46,6 +46,10 @@
   to = "/msx/:splat"
   status = 200
 [[redirects]]
+  from = "/msx-bv-player.html"
+  to = "/msx-bv-player.html"
+  status = 200
+[[redirects]]
   from = "/black.mp4"
   to = "/black.mp4"
   status = 200
@@ -128,6 +132,14 @@
 [[headers]]
   for = "/tv-bv.html"
   [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+    Pragma = "no-cache"
+    Expires = "0"
+
+[[headers]]
+  for = "/msx-bv-player.html"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
     Cache-Control = "no-cache, no-store, must-revalidate"
     Pragma = "no-cache"
     Expires = "0"
