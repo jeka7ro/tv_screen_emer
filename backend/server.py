@@ -286,7 +286,7 @@ app = FastAPI(title="TV Screen Emergency API", lifespan=lifespan)
 
 @app.get("/api/version")
 async def get_version():
-    return {"version": "1.0.2", "features": ["folders", "db_fix", "brasov_hourly_keepalive"]}
+    return {"version": "1.0.3", "features": ["folders", "db_fix", "brasov_15m_keepalive"]}
 
 # Increase max request body size to 500MB for video uploads
 app.router.route_class = type('CustomRoute', (app.router.route_class,), {
@@ -1749,19 +1749,20 @@ async def _send_brasov_keepalive_once(now_utc: datetime, now_ro: datetime) -> in
 
 
 async def _brasov_hourly_keepalive_loop():
-    """Send silent hourly keepalive between 10:00 and 22:00 Europe/Bucharest to smbv1-3."""
-    last_sent_hour_key = None
+    """Send silent 15-min keepalive between 10:00 and 22:00 Europe/Bucharest to smbv1-3."""
+    last_sent_slot_key = None
     boot_pending = True
     await asyncio.sleep(15)
     while True:
         try:
             now_utc = datetime.now(timezone.utc)
             now_ro = _get_bucharest_now(now_utc)
-            hour_key = now_ro.strftime("%Y-%m-%d-%H")
-            in_window = 10 <= now_ro.hour <= 22
-            on_hour_mark = now_ro.minute <= 3
-            if in_window and hour_key != last_sent_hour_key and (boot_pending or on_hour_mark):
-                last_sent_hour_key = hour_key
+            slot_idx = now_ro.minute // 15
+            slot_key = f"{now_ro:%Y-%m-%d-%H}-{slot_idx}"
+            in_window = (10 <= now_ro.hour < 22) or (now_ro.hour == 22 and now_ro.minute <= 3)
+            on_slot_mark = (now_ro.minute % 15) <= 2
+            if in_window and slot_key != last_sent_slot_key and (boot_pending or on_slot_mark):
+                last_sent_slot_key = slot_key
                 boot_pending = False
                 await _send_brasov_keepalive_once(now_utc, now_ro)
             elif not in_window:
@@ -1769,7 +1770,7 @@ async def _brasov_hourly_keepalive_loop():
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.warning(f"Brașov hourly keepalive loop error: {exc}")
+            logger.warning(f"Brașov 15-min keepalive loop error: {exc}")
         await asyncio.sleep(30)
 
 

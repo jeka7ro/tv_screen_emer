@@ -1971,6 +1971,11 @@
         var bvStreamBlobUrl = null;
         var bvStreamInfo = null;
         var bvLastReportedStreamIdx = -1;
+        var bvLastStreamTime = -1;
+        var bvStreamStallCount = 0;
+        var bvStreamPreferDirect = false;
+        var bvStreamDisabledHash = '';
+        var bvStreamListenersAttached = false;
 
         function detectClientApp() {
             try {
@@ -2141,8 +2146,47 @@
             }
         }
 
+        function recoverBvStreamFromStall() {
+            var stalledHash = bvStreamHash || '';
+            setBvStreamVisualActive(false);
+            bvLastStreamTime = -1;
+            bvStreamStallCount = 0;
+            if (bvStreamBlobUrl) {
+                try { URL.revokeObjectURL(bvStreamBlobUrl); } catch (e) { }
+                bvStreamBlobUrl = null;
+            }
+            if (!bvStreamPreferDirect && stalledHash) {
+                // Retry once without Blob URL (Chrome 79 low-RAM LG TVs can evict Blob buffers)
+                bvStreamPreferDirect = true;
+                bvStreamHash = '';
+                syncBvStreamVideo();
+            } else if (stalledHash) {
+                // Stay safely on HTML slides + #hw-video keepalive until playlist changes
+                bvStreamDisabledHash = stalledHash;
+            }
+        }
+
+        function attachBvStreamListeners() {
+            if (bvStreamListenersAttached) return;
+            var vid = document.getElementById('bv-stream-video');
+            if (!vid) return;
+            bvStreamListenersAttached = true;
+            vid.addEventListener('error', function () {
+                if (bvStreamModeActive) recoverBvStreamFromStall();
+            });
+            vid.addEventListener('ended', function () {
+                try {
+                    if (!isPausedByRemote && !remoteOverride) {
+                        vid.currentTime = 0;
+                        vid.play().catch(function () { });
+                    }
+                } catch (e) { }
+            });
+        }
+
         function syncBvStreamVideo() {
             if (isPreview || !slug || remoteOverride) return;
+            attachBvStreamListeners();
             try {
                 var xhr = new XMLHttpRequest();
                 xhr.open('GET', API + '/tv-bv/playlist-video/' + encodeURIComponent(slug), true);
@@ -2155,8 +2199,15 @@
                             setBvStreamVisualActive(false);
                             return;
                         }
+                        if (data.hash && data.hash !== bvStreamDisabledHash) {
+                            bvStreamDisabledHash = '';
+                        }
+                        if (data.hash && data.hash === bvStreamDisabledHash) {
+                            setBvStreamVisualActive(false);
+                            return;
+                        }
                         bvStreamInfo = data;
-                        if (data.hash && data.hash === bvStreamHash && bvStreamBlobUrl) {
+                        if (data.hash && data.hash === bvStreamHash && (bvStreamBlobUrl || bvStreamPreferDirect)) {
                             setBvStreamVisualActive(true);
                             return;
                         }
@@ -2169,6 +2220,8 @@
                         function mountStreamUrl(srcUrl, isBlob) {
                             var oldBlob = bvStreamBlobUrl;
                             bvStreamBlobUrl = isBlob ? srcUrl : null;
+                            bvLastStreamTime = -1;
+                            bvStreamStallCount = 0;
                             vid.src = srcUrl;
                             vid.load();
                             var doneMeta = false;
@@ -2198,7 +2251,7 @@
                             });
                         }
 
-                        if (typeof fetch !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+                        if (!bvStreamPreferDirect && typeof fetch !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
                             fetch(rawUrl, { cache: 'force-cache' })
                                 .then(function (r) {
                                     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -3156,7 +3209,7 @@
                 return;
             }
 
-            // 2b. Fullscreen visible H.264+AAC MP4 stream engine (cached as Blob for 0 egress)
+            // 2b. Fullscreen visible H.264+AAC MP4 stream engine (with freeze/black-screen watchdog)
             syncBvStreamVideo();
             setInterval(syncBvStreamVideo, 60000);
             setInterval(function () {
@@ -3167,10 +3220,26 @@
                     pushWsTelemetry();
                 }
                 var vid = document.getElementById('bv-stream-video');
-                if (vid && !isPausedByRemote && !remoteOverride && vid.paused && vid.src) {
+                if (!vid || isPausedByRemote || remoteOverride) return;
+                if (vid.paused && vid.src) {
                     vid.play().catch(function () { });
                 }
-            }, 2500);
+                if (vid.error) {
+                    recoverBvStreamFromStall();
+                    return;
+                }
+                var st = Number(vid.currentTime || 0);
+                if (bvLastStreamTime >= 0 && Math.abs(st - bvLastStreamTime) < 0.05) {
+                    bvStreamStallCount++;
+                    if (bvStreamStallCount >= 5) {
+                        recoverBvStreamFromStall();
+                        return;
+                    }
+                } else {
+                    bvStreamStallCount = 0;
+                    bvLastStreamTime = st;
+                }
+            }, 3000);
 
             // 3. No aggressive hard page reload — preserves remote user gesture, AudioContext & MediaSession state!
             // Background API sync (loadScreen every 60s) already handles updates cleanly in RAM.
@@ -3229,6 +3298,7 @@
             }
 
             function ensureHwVideoPlaying() {
+                if (bvStreamModeActive) return;
                 if (!hwVideo) return;
                 try {
                     if (hwVideo.paused || hwVideo.ended) {
@@ -3274,8 +3344,9 @@
             setInterval(function () {
                 try {
                     if (ctx) {
-                        if (hwVideo && hwVideo.readyState >= 2) {
-                            ctx.drawImage(hwVideo, 0, 0, 2, 2);
+                        var activeVidEl = bvStreamModeActive ? document.getElementById('bv-stream-video') : hwVideo;
+                        if (activeVidEl && activeVidEl.readyState >= 2) {
+                            ctx.drawImage(activeVidEl, 0, 0, 2, 2);
                         } else {
                             toggleBit = 1 - toggleBit;
                             ctx.fillStyle = toggleBit ? '#050505' : '#0a0a0a';
@@ -3361,7 +3432,9 @@
                             curVid.play().catch(function () { });
                         }
                     }
-                    ensureHwVideoPlaying();
+                    if (!bvStreamModeActive) {
+                        ensureHwVideoPlaying();
+                    }
                     ensureSilentAudio();
                     requestWakeLock();
                     if (asblPixel) {
@@ -3410,7 +3483,7 @@
                 } catch (e) { }
             }
             setTimeout(checkDeployVersion, 4000);
-            setInterval(checkDeployVersion, 300000);
+            setInterval(checkDeployVersion, 60000);
         }
     </script>
 </body>
