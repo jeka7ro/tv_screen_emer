@@ -131,7 +131,7 @@ export const LivePreviewDashboard = () => {
     const filteredScreens = screens.filter(screen => {
         if (filterLocation !== 'all' && screen.location_id !== filterLocation) return false;
         if (filterStatus !== 'all') {
-            const isLive = screen.status === 'online' || screen.status === 'active';
+            const isLive = getScreenLiveness(screen).state === 'live';
             if (filterStatus === 'online' && !isLive) return false;
             if (filterStatus === 'offline' && isLive) return false;
         }
@@ -249,7 +249,7 @@ export const LivePreviewDashboard = () => {
                             <div className="min-w-0">
                                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Online</p>
                                 <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                                    {screens.filter(s => s.status === 'online' || s.status === 'active').length}
+                                    {screens.filter(s => getScreenLiveness(s).state === 'live').length}
                                 </p>
                             </div>
                         </div>
@@ -263,7 +263,7 @@ export const LivePreviewDashboard = () => {
                             <div className="min-w-0">
                                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Offline</p>
                                 <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                                    {screens.filter(s => s.status !== 'online' && s.status !== 'active').length}
+                                    {screens.filter(s => getScreenLiveness(s).state !== 'live').length}
                                 </p>
                             </div>
                         </div>
@@ -772,9 +772,21 @@ export const LivePreviewDashboard = () => {
 
                                 <div className="glass-card p-4">
                                     <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Status</p>
-                                    <span className={(selectedScreen.status === 'online' || selectedScreen.status === 'active') ? 'status-active' : 'status-offline'}>
-                                        {(selectedScreen.status === 'online' || selectedScreen.status === 'active') ? 'online' : 'offline'}
-                                    </span>
+                                    {(() => {
+                                        const live = getScreenLiveness(selectedScreen);
+                                        if (live.state === 'stalled') {
+                                            return (
+                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                                    fără semnal
+                                                </span>
+                                            );
+                                        }
+                                        return (
+                                            <span className={live.state === 'live' ? 'status-active' : 'status-offline'}>
+                                                {live.state === 'live' ? 'online' : 'offline'}
+                                            </span>
+                                        );
+                                    })()}
                                 </div>
 
                                 {selectedScreen.currentContent && (

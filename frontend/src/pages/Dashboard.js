@@ -29,6 +29,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/api';
 import { toast } from 'sonner';
+import { getScreenLiveness } from '../components/ScreenRemoteModal';
 
 const AppleChartTooltip = ({ active, payload, label }) => {
   if (!active || !payload || payload.length === 0) return null;
@@ -104,8 +105,10 @@ export const Dashboard = () => {
     return () => clearInterval(interval);
   }, []);
 
-  const totalScreens = stats?.screens ?? screens.length ?? 0;
-  const onlineScreens = stats?.online_screens ?? screens.filter(s => s.status === 'online').length ?? 0;
+  const totalScreens = screens.length > 0 ? screens.length : (stats?.screens ?? 0);
+  const onlineScreens = screens.length > 0
+    ? screens.filter(s => getScreenLiveness(s).state === 'live').length
+    : (stats?.online_screens ?? 0);
   const offlineScreens = Math.max(0, totalScreens - onlineScreens);
   const uptimePercent = totalScreens > 0 ? Math.round((onlineScreens / totalScreens) * 100) : 0;
 
@@ -143,7 +146,7 @@ export const Dashboard = () => {
           total: 0
         };
       }
-      if (s.status === 'online') {
+      if (getScreenLiveness(s).state === 'live') {
         locMap[lid].Online += 1;
       } else {
         locMap[lid].Offline += 1;

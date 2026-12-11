@@ -65,9 +65,12 @@ export const RemoteControlIcon = ({ className = 'w-4 h-4' }) => (
   </svg>
 );
 
-export const formatClientAppShort = (app) => {
+export const formatClientAppShort = (app, info = null) => {
+  const ua = info?.user_agent || '';
+  if (/media station x/i.test(app || '') || info?.msx_mode || /WebAppManager/i.test(ua)) {
+    return 'Media Station X';
+  }
   if (!app) return '';
-  if (/media station x/i.test(app)) return 'Media Station X';
   if (/webos/i.test(app)) return 'LG webOS';
   if (/tizen/i.test(app)) return 'Samsung Tizen';
   return app;
@@ -93,11 +96,14 @@ export const getScreenLiveness = (screen, nowMs = Date.now()) => {
         })
       : null;
   const isDbOnline = screen.status === 'online' || screen.status === 'active';
+  const hasFastHeartbeat = Boolean(screen.client_app) || Boolean(screen.client_info?.last_telemetry_at);
+  const offlineCutoffSec = hasFastHeartbeat ? 180 : 1200;
+  const stalledCutoffSec = hasFastHeartbeat ? 65 : 150;
 
-  if (!isDbOnline || (ageSec !== null && ageSec > 1200)) {
+  if (!isDbOnline || (ageSec !== null && ageSec > offlineCutoffSec)) {
     return { state: 'offline', ageSec, label: 'OFFLINE', lastTimeStr };
   }
-  if (ageSec !== null && ageSec > 150) {
+  if (ageSec !== null && ageSec > stalledCutoffSec) {
     return {
       state: 'stalled',
       ageSec,
@@ -132,7 +138,7 @@ const computeSyncedSlideIndex = (slides, serverClockOffsetMs = 0) => {
 export const ClientAppBadge = ({ screen, compact = false, showSlide = true, showFallback = false }) => {
   if (!screen) return null;
   const info = screen.client_info || {};
-  const appLabel = formatClientAppShort(screen.client_app);
+  const appLabel = formatClientAppShort(screen.client_app, info);
   const hasTelemetry = Boolean(appLabel || screen.ws_connected || info.active_slide_title);
   const isBrasovSlug = /^smbv/i.test(screen.slug || '');
   const liveness = getScreenLiveness(screen);
@@ -162,7 +168,7 @@ export const ClientAppBadge = ({ screen, compact = false, showSlide = true, show
                 ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/70'
                 : 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/70'
             }`}
-            title={`Client TV: ${screen.client_app}${info.viewport ? ` · ${info.viewport}` : ''}`}
+            title={`Client TV: ${appLabel || screen.client_app}${info.viewport ? ` · ${info.viewport}` : ''}`}
           >
             {isMsx ? <Tv className="w-3 h-3 shrink-0" /> : <Monitor className="w-3 h-3 shrink-0" />}
             <span className="truncate max-w-[130px]">{appLabel}</span>
@@ -544,7 +550,7 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
 
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/70">
               <Monitor className="w-3 h-3" />
-              {scr.client_app || 'Așteaptă refresh pe TV'}
+              {formatClientAppShort(scr.client_app, info) || 'Așteaptă refresh pe TV'}
             </span>
 
             {info.viewport && (

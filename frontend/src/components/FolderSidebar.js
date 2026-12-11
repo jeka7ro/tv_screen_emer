@@ -1,6 +1,7 @@
 import React from 'react';
 import { Folder, FolderPlus, FolderOpen, Edit2, Trash2, List as ListIcon, Plus, Monitor, RefreshCw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { getScreenLiveness } from './ScreenRemoteModal';
 import api from '../utils/api';
 
 export const FolderSidebar = ({
@@ -263,12 +264,18 @@ export const FolderSidebar = ({
                 </div>
 
                 <div className="p-2 pb-2.5 grid grid-cols-2 gap-1.5 flex-1 overflow-y-auto custom-scrollbar content-start">
-                    {filteredScreens.map(screen => (
+                    {filteredScreens.map(screen => {
+                        const live = getScreenLiveness(screen);
+                        const isLive = live.state === 'live';
+                        const isStalled = live.state === 'stalled';
+                        return (
                         <div
                             key={screen.id}
-                            className={`rounded-xl p-2 transition-all cursor-default group/s flex flex-col border ${screen.status === 'online'
+                            className={`rounded-xl p-2 transition-all cursor-default group/s flex flex-col border ${isLive
                                 ? 'bg-gradient-to-br from-white dark:from-slate-900 to-emerald-50/30 dark:to-emerald-950/25 border-emerald-100/60 dark:border-emerald-900/50 hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-sm'
-                                : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
+                                : isStalled
+                                    ? 'bg-gradient-to-br from-white dark:from-slate-900 to-amber-50/40 dark:to-amber-950/25 border-amber-200/70 dark:border-amber-900/50 hover:border-amber-300'
+                                    : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
                                 }`}
                             onDragOver={(e) => {
                                 e.preventDefault();
@@ -287,11 +294,11 @@ export const FolderSidebar = ({
                             }}
                         >
                             <div className="flex items-start gap-1.5 flex-1">
-                                <div className={`w-1.5 h-1.5 rounded-full mt-1 shrink-0 ${screen.status === 'online' ? 'bg-emerald-500 animate-pulse shadow-sm shadow-emerald-300' : 'bg-slate-300 dark:bg-slate-600'}`} />
+                                <div className={`w-1.5 h-1.5 rounded-full mt-1 shrink-0 ${isLive ? 'bg-emerald-500 animate-pulse shadow-sm shadow-emerald-300' : isStalled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
                                 <div className="flex-1 min-w-0">
                                     <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200 leading-tight truncate" title={screen.name}>{screen.name}</p>
-                                    <p className={`text-[9px] uppercase tracking-wider font-semibold mt-0.5 ${screen.status === 'online' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
-                                        {screen.status === 'online' ? 'Online' : 'Offline'}
+                                    <p className={`text-[9px] uppercase tracking-wider font-semibold mt-0.5 ${isLive ? 'text-emerald-600 dark:text-emerald-400' : isStalled ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                                        {isLive ? 'Online' : isStalled ? 'Semnal oprit' : 'Offline'}
                                     </p>
                                     {screen.current_content_title && (
                                         <p className="text-[8px] text-indigo-600 font-medium truncate bg-indigo-50 dark:bg-indigo-950/50 px-1 py-0.5 rounded mt-1">
@@ -301,7 +308,8 @@ export const FolderSidebar = ({
                                 </div>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                     {filteredScreens.length === 0 && (
                         <p className="text-[10px] text-slate-400 text-center py-4 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 col-span-2">
                             Niciun ecran găsit

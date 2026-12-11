@@ -8,6 +8,7 @@ import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Input } from '../components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { getScreenLiveness } from '../components/ScreenRemoteModal';
 
 export const ScreenSync = () => {
   const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000';
@@ -539,7 +540,12 @@ export const ScreenSync = () => {
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  <span className={`w-2 h-2 rounded-full ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+                                  {(() => {
+                                    const liveness = getScreenLiveness(screen).state;
+                                    return (
+                                      <span className={`w-2 h-2 rounded-full ${liveness === 'live' ? 'bg-emerald-500' : liveness === 'stalled' ? 'bg-amber-500' : 'bg-slate-300'}`}></span>
+                                    );
+                                  })()}
                                 </div>
                               </div>
                             );

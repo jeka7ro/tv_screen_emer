@@ -16,6 +16,7 @@ import { ro } from 'date-fns/locale';
 import { EventsCalendar } from '../components/EventsCalendar';
 import { PlaylistSimulation } from '../components/PlaylistSimulation';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '../components/ui/hover-card';
+import { getScreenLiveness } from '../components/ScreenRemoteModal';
 import { useConfirm } from '../hooks/useConfirm';
 
 export const resolveMediaUrl = (url) => {
@@ -2057,10 +2058,19 @@ export const Playlists = () => {
                                       }`} />
                                     <div className="flex-1 min-w-0">
                                       <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300 truncate">{screen.name}</p>
-                                      <div className="flex items-center gap-1">
-                                        <span className={`w-1.5 h-1.5 rounded-full ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
-                                        <span className="text-[9px] text-slate-400 uppercase font-bold">{screen.status || 'offline'}</span>
-                                      </div>
+                                      {(() => {
+                                        const live = getScreenLiveness(screen);
+                                        const isLive = live.state === 'live';
+                                        const isStalled = live.state === 'stalled';
+                                        return (
+                                          <div className="flex items-center gap-1">
+                                            <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-emerald-500' : isStalled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
+                                            <span className={`text-[9px] uppercase font-bold ${isStalled ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`}>
+                                              {isLive ? 'online' : isStalled ? 'semnal oprit' : 'offline'}
+                                            </span>
+                                          </div>
+                                        );
+                                      })()}
                                     </div>
                                   </div>
                                   {activeName && (
@@ -2545,10 +2555,19 @@ export const Playlists = () => {
                           <div className="flex-1 min-w-0">
                             <p className={`text-sm font-bold ${assigned ? 'text-brand-700' : 'text-slate-700 dark:text-slate-300'}`}>{screen.name}</p>
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className={`w-2 h-2 rounded-full ${screen.status === 'online' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                            <span className={`text-xs font-bold uppercase ${screen.status === 'online' ? 'text-emerald-600' : 'text-slate-400'}`}>{screen.status || 'offline'}</span>
-                          </div>
+                          {(() => {
+                            const live = getScreenLiveness(screen);
+                            const isLive = live.state === 'live';
+                            const isStalled = live.state === 'stalled';
+                            return (
+                              <div className="flex items-center gap-1.5">
+                                <span className={`w-2 h-2 rounded-full ${isLive ? 'bg-emerald-500' : isStalled ? 'bg-amber-500' : 'bg-slate-300'}`} />
+                                <span className={`text-xs font-bold uppercase ${isLive ? 'text-emerald-600' : isStalled ? 'text-amber-600' : 'text-slate-400'}`}>
+                                  {isLive ? 'online' : isStalled ? 'semnal oprit' : 'offline'}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </label>
                       );
                     })}

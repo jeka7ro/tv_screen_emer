@@ -581,8 +581,8 @@ async def screen_get_by_slug(slug: str) -> Optional[Dict[str, Any]]:
 
 async def screens_list(org_id: Optional[str] = None) -> List[Dict[str, Any]]:
     # Compute online/offline status dynamically from last_active timestamp.
-    # No destructive UPDATE — status is derived at read time.
-    # Screen is 'online' if heartbeat received within last 20 minutes.
+    # Fast-heartbeat v2 screens (client_app set, 20s heartbeat) go offline after 3 minutes;
+    # classic screens keep the 20-minute grace window.
     where_clause = "WHERE s.organization_id = $1" if org_id else ""
     params = [org_id] if org_id else []
     return await _fetch_all(f"""
@@ -590,7 +590,11 @@ async def screens_list(org_id: Optional[str] = None) -> List[Dict[str, Any]]:
             s.*,
             CASE 
                 WHEN s.last_active IS NOT NULL 
-                     AND s.last_active >= NOW() - INTERVAL '20 minutes'
+                     AND (
+                         (s.client_app IS NOT NULL AND s.last_active >= NOW() - INTERVAL '3 minutes')
+                         OR
+                         (s.client_app IS NULL AND s.last_active >= NOW() - INTERVAL '20 minutes')
+                     )
                 THEN 'online'
                 ELSE 'offline'
             END as status,
@@ -1261,26 +1265,33 @@ async def screens_count(location_id: Optional[str] = None, org_id: Optional[str]
 
 
 async def screens_count_online(location_id: Optional[str] = None, org_id: Optional[str] = None) -> int:
-    # Count screens that have active heartbeat (within last 20 minutes)
+    # Fast-heartbeat v2 screens go offline after 3 minutes; classic screens keep 20 minutes.
+    live_cond = """(
+        last_active IS NOT NULL AND (
+            (client_app IS NOT NULL AND last_active >= NOW() - INTERVAL '3 minutes')
+            OR
+            (client_app IS NULL AND last_active >= NOW() - INTERVAL '20 minutes')
+        )
+    )"""
     if location_id:
-        r = await _fetch_one("""
+        r = await _fetch_one(f"""
             SELECT count(*)::int AS c 
             FROM screens 
-            WHERE last_active >= NOW() - INTERVAL '20 minutes'
+            WHERE {live_cond}
             AND location_id = $1
         """, location_id)
     elif org_id:
-        r = await _fetch_one("""
+        r = await _fetch_one(f"""
             SELECT count(*)::int AS c 
             FROM screens 
-            WHERE last_active >= NOW() - INTERVAL '20 minutes'
+            WHERE {live_cond}
             AND organization_id = $1
         """, org_id)
     else:
-        r = await _fetch_one("""
+        r = await _fetch_one(f"""
             SELECT count(*)::int AS c 
             FROM screens 
-            WHERE last_active >= NOW() - INTERVAL '20 minutes'
+            WHERE {live_cond}
         """)
     return r["c"] if r else 0
 

@@ -1974,7 +1974,7 @@
 
         function detectClientApp() {
             try {
-                if (params.get('msx') === '1' || /msx|tvx/i.test(navigator.userAgent || '') || (document.referrer && document.referrer.indexOf('msx') !== -1) || window.self !== window.top) {
+                if (params.get('msx') === '1' || /msx|tvx|WebAppManager/i.test(navigator.userAgent || '') || (document.referrer && document.referrer.indexOf('msx') !== -1) || window.self !== window.top) {
                     return 'Media Station X';
                 }
                 if (/Web0S|webOS|NetCast|Large Screen|SmartTV/i.test(navigator.userAgent || '')) {
