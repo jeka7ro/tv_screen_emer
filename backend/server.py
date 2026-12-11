@@ -286,7 +286,7 @@ app = FastAPI(title="TV Screen Emergency API", lifespan=lifespan)
 
 @app.get("/api/version")
 async def get_version():
-    return {"version": "1.0.4", "features": ["folders", "db_fix", "brasov_15m_keepalive", "tv_bv_diag"]}
+    return {"version": "1.0.5", "features": ["folders", "db_fix", "brasov_15m_keepalive", "tv_bv_diag", "tv_bv_24fps"]}
 
 # Increase max request body size to 500MB for video uploads
 app.router.route_class = type('CustomRoute', (app.router.route_class,), {
@@ -3671,10 +3671,10 @@ def _bv_build_mp4_sync(
             subprocess.run(
                 [
                     ffmpeg_exe, "-y", "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1",
-                    "-loop", "1", "-framerate", "5", "-t", str(dur), "-i", str(jpg),
-                    "-r", "5", "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
+                    "-loop", "1", "-framerate", "24", "-t", str(dur), "-i", str(jpg),
+                    "-r", "24", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage",
                     "-x264-params", "threads=1:rc-lookahead=0:sync-lookahead=0:ref=1:bframes=0:scenecut=0",
-                    "-profile:v", "main", "-level", "4.1", "-crf", "23", "-pix_fmt", "yuv420p", "-g", "150",
+                    "-profile:v", "main", "-level", "4.1", "-crf", "24", "-pix_fmt", "yuv420p", "-g", "48",
                     str(seg),
                 ],
                 check=True,
@@ -3767,7 +3767,7 @@ async def _ensure_bv_playlist_video(slug: str) -> Dict[str, Any]:
         "slides": [(s["file_url"], s["duration"]) for s in raw_slides],
         "orientation": orientation,
         "fit_mode": fit_mode,
-        "ver": 1,
+        "ver": 2,
     }
     render_hash = hashlib.sha256(json.dumps(spec_payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     r2_key = f"tv-bv-renders/{safe_slug}_{render_hash}.mp4"

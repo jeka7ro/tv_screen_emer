@@ -40,7 +40,7 @@
             height: 100vh;
             object-fit: cover;
             z-index: 1;
-            opacity: 0;
+            opacity: 0.01;
             pointer-events: none;
         }
 
@@ -1887,10 +1887,10 @@
 <body>
     <!-- 1. ANTI-SCREENSAVER: Full-screen video layer (The ONLY known fix for LG WebOS) -->
     <!-- Official WebOS documentation: "Screensaver will NOT appear when a video is playing full screen (100% viewport, position 0,0)." -->
-    <video id="hw-video" src="/keepalive-bv.mp4" autoplay loop muted playsinline webkit-playsinline
-        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:1;opacity:0;pointer-events:none;"></video>
-    <!-- Full-screen visible H.264+AAC MP4 Stream (zero egress Blob loop, prevents LG webOS 6.0 screensaver) -->
-    <video id="bv-stream-video" autoplay loop playsinline webkit-playsinline
+    <video id="hw-video" src="/keepalive.mp4" autoplay loop muted playsinline webkit-playsinline
+        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:1;opacity:0.01;pointer-events:none;"></video>
+    <!-- Full-screen visible 24fps H.264+AAC MP4 Stream (prevents LG webOS 6.0 screensaver/sleep) -->
+    <video id="bv-stream-video" autoplay loop muted playsinline webkit-playsinline
         style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:4;opacity:1;background:#000;pointer-events:none;"></video>
     <div id="anti-static-sheen"></div>
 
@@ -1973,9 +1973,12 @@
         var bvLastReportedStreamIdx = -1;
         var bvLastStreamTime = -1;
         var bvStreamStallCount = 0;
-        var bvStreamPreferDirect = false;
+        var bvStreamPreferDirect = true;
         var bvStreamDisabledHash = '';
+        var bvStreamDisabledAtMs = 0;
         var bvStreamListenersAttached = false;
+        var bvRateCheckWallMs = 0;
+        var bvRateCheckVidT = -1;
 
         function detectClientApp() {
             try {
@@ -2164,9 +2167,12 @@
                 bvStreamBlobUrl = null;
             }
             if (stalledHash) {
-                // Immediately stay safely on HTML slides + #hw-video keepalive until playlist changes
+                // Immediately stay safely on HTML slides + #hw-video keepalive; allow clean retry after 3m
                 bvStreamDisabledHash = stalledHash;
+                bvStreamDisabledAtMs = Date.now();
             }
+            bvRateCheckWallMs = 0;
+            bvRateCheckVidT = -1;
             pushWsTelemetry();
         }
 
@@ -2190,9 +2196,7 @@
 
         function syncBvStreamVideo() {
             if (isPreview || !slug || remoteOverride) return;
-            // On LG webOS Chrome 79, HTML #slides + lightweight #hw-video loop is 100% immune
-            // to multi-MB MP4 VDEC freezes and slow-motion playback (?mp4=1 opts into MP4 mode).
-            if (params.get('mp4') !== '1') {
+            if (params.get('mp4') === '0') {
                 setBvStreamVisualActive(false);
                 return;
             }
@@ -2200,7 +2204,7 @@
             try {
                 var xhr = new XMLHttpRequest();
                 xhr.open('GET', API + '/tv-bv/playlist-video/' + encodeURIComponent(slug), true);
-                xhr.timeout = 25000;
+                xhr.timeout = 60000;
                 xhr.onreadystatechange = function () {
                     if (xhr.readyState !== 4 || xhr.status !== 200) return;
                     try {
@@ -2211,6 +2215,11 @@
                         }
                         if (data.hash && data.hash !== bvStreamDisabledHash) {
                             bvStreamDisabledHash = '';
+                            bvStreamDisabledAtMs = 0;
+                        } else if (data.hash && data.hash === bvStreamDisabledHash && bvStreamDisabledAtMs > 0 && (Date.now() - bvStreamDisabledAtMs) >= 180000) {
+                            bvStreamDisabledHash = '';
+                            bvStreamDisabledAtMs = 0;
+                            bvStreamHash = '';
                         }
                         if (data.hash && data.hash === bvStreamDisabledHash) {
                             setBvStreamVisualActive(false);
@@ -2232,6 +2241,9 @@
                             bvStreamBlobUrl = isBlob ? srcUrl : null;
                             bvLastStreamTime = -1;
                             bvStreamStallCount = 0;
+                            bvRateCheckWallMs = 0;
+                            bvRateCheckVidT = -1;
+                            vid.muted = true;
                             vid.src = srcUrl;
                             vid.load();
                             var doneMeta = false;
@@ -2261,21 +2273,8 @@
                             });
                         }
 
-                        if (!bvStreamPreferDirect && typeof fetch !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-                            fetch(rawUrl, { cache: 'force-cache' })
-                                .then(function (r) {
-                                    if (!r.ok) throw new Error('HTTP ' + r.status);
-                                    return r.blob();
-                                })
-                                .then(function (blob) {
-                                    mountStreamUrl(URL.createObjectURL(blob), true);
-                                })
-                                .catch(function () {
-                                    mountStreamUrl(rawUrl, false);
-                                });
-                        } else {
-                            mountStreamUrl(rawUrl, false);
-                        }
+                        // Stream directly via CDN HTTP cache (no huge multi-MB Blob in low-RAM LG TV heap)
+                        mountStreamUrl(rawUrl, false);
                     } catch (e) { }
                 };
                 xhr.send();
@@ -2303,7 +2302,7 @@
 
             var svEl = document.getElementById('bv-stream-video');
             var hwEl = document.getElementById('hw-video');
-            var diagStr = 'v=bv7'
+            var diagStr = 'v=bv8'
                 + ' eng=' + (bvStreamModeActive ? 'mp4' : 'slides')
                 + ' hid=' + (typeof document !== 'undefined' ? !!document.hidden : false)
                 + ' vt=' + (svEl ? Number(svEl.currentTime || 0).toFixed(1) : '-')
@@ -3265,13 +3264,27 @@
                 var st = Number(vid.currentTime || 0);
                 if (bvLastStreamTime >= 0 && Math.abs(st - bvLastStreamTime) < 0.05) {
                     bvStreamStallCount++;
-                    if (bvStreamStallCount >= 3) {
+                    if (bvStreamStallCount >= 4) {
                         recoverBvStreamFromStall();
                         return;
                     }
                 } else {
                     bvStreamStallCount = 0;
                     bvLastStreamTime = st;
+                }
+                var nowMs = Date.now();
+                if (!bvRateCheckWallMs || bvRateCheckVidT < 0) {
+                    bvRateCheckWallMs = nowMs;
+                    bvRateCheckVidT = st;
+                } else if (nowMs - bvRateCheckWallMs >= 30000) {
+                    var dtVid = st - bvRateCheckVidT;
+                    if (dtVid > 0.1 && dtVid < ((nowMs - bvRateCheckWallMs) / 1000) * 0.4) {
+                        // Video running in slow-motion (<0.4x) -> drop cleanly to HTML slides
+                        recoverBvStreamFromStall();
+                        return;
+                    }
+                    bvRateCheckWallMs = nowMs;
+                    bvRateCheckVidT = st;
                 }
             }, 3000);
 
@@ -3319,7 +3332,7 @@
             function switchHwVideoSource() {
                 if (!hwVideo) return;
                 usingLegacyFallback = !usingLegacyFallback;
-                hwVideo.src = usingLegacyFallback ? '/keepalive.mp4' : '/keepalive-bv.mp4';
+                hwVideo.src = '/keepalive.mp4';
                 try { hwVideo.load(); } catch (e) { }
                 var p = hwVideo.play();
                 if (p !== undefined) p.catch(function () { });
