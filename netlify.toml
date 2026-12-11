@@ -41,6 +41,53 @@
   from = "/keepalive-bv.mp4"
   to = "/keepalive-bv.mp4"
   status = 200
+# Media Station X auto-path aliases for Brasov (Setup prepends /msx/start.json to server input)
+[[redirects]]
+  from = "/smbv1/msx/start.json"
+  to = "/msx/smbv1/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/smbv2/msx/start.json"
+  to = "/msx/smbv2/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/smbv3/msx/start.json"
+  to = "/msx/smbv3/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/msx/smbv1/msx/start.json"
+  to = "/msx/smbv1/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/msx/smbv2/msx/start.json"
+  to = "/msx/smbv2/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/msx/smbv3/msx/start.json"
+  to = "/msx/smbv3/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/msx/smbv1/start.json/msx/start.json"
+  to = "/msx/smbv1/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/msx/smbv2/start.json/msx/start.json"
+  to = "/msx/smbv2/start.json"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/msx/smbv3/start.json/msx/start.json"
+  to = "/msx/smbv3/start.json"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/msx/*"
   to = "/msx/:splat"
@@ -127,6 +174,14 @@
 
 [[headers]]
   for = "/msx/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    Cache-Control = "no-cache, no-store, must-revalidate"
+    Pragma = "no-cache"
+    Expires = "0"
+
+[[headers]]
+  for = "/smbv*/msx/*"
   [headers.values]
     Access-Control-Allow-Origin = "*"
     Cache-Control = "no-cache, no-store, must-revalidate"
