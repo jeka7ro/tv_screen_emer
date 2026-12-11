@@ -286,7 +286,7 @@ app = FastAPI(title="TV Screen Emergency API", lifespan=lifespan)
 
 @app.get("/api/version")
 async def get_version():
-    return {"version": "1.0.5", "features": ["folders", "db_fix", "brasov_15m_keepalive", "tv_bv_diag", "tv_bv_24fps"]}
+    return {"version": "1.0.6", "features": ["folders", "db_fix", "brasov_15m_keepalive", "tv_bv_diag", "tv_bv_fast_unit_concat"]}
 
 # Increase max request body size to 500MB for video uploads
 app.router.route_class = type('CustomRoute', (app.router.route_class,), {
@@ -3661,30 +3661,46 @@ def _bv_build_mp4_sync(
     total_dur = sum(int(s["duration"]) for s in slides)
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
-        seg_paths: List[Path] = []
-        for idx, slide in enumerate(slides):
-            raw = _bv_resolve_source_image_sync(slide["file_url"])
-            jpg = td_path / f"slide_{idx}.jpg"
-            _bv_prepare_slide_jpeg(raw, jpg, orientation, fit_mode)
-            seg = td_path / f"seg_{idx}.mp4"
-            dur = max(4, int(slide["duration"]))
+        concat_entries: List[str] = []
+
+        def _encode_unit(jpg_path: Path, unit_sec: int, out_seg: Path) -> None:
+            gop = str(max(24, unit_sec * 24))
             subprocess.run(
                 [
                     ffmpeg_exe, "-y", "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1",
-                    "-loop", "1", "-framerate", "24", "-t", str(dur), "-i", str(jpg),
+                    "-loop", "1", "-framerate", "24", "-t", str(unit_sec), "-i", str(jpg_path),
                     "-r", "24", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage",
                     "-x264-params", "threads=1:rc-lookahead=0:sync-lookahead=0:ref=1:bframes=0:scenecut=0",
-                    "-profile:v", "main", "-level", "4.1", "-crf", "24", "-pix_fmt", "yuv420p", "-g", "48",
-                    str(seg),
+                    "-profile:v", "main", "-level", "4.1", "-crf", "24", "-pix_fmt", "yuv420p",
+                    "-g", gop, "-video_track_timescale", "24000",
+                    str(out_seg),
                 ],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             )
-            seg_paths.append(seg)
+
+        for idx, slide in enumerate(slides):
+            raw = _bv_resolve_source_image_sync(slide["file_url"])
+            jpg = td_path / f"slide_{idx}.jpg"
+            _bv_prepare_slide_jpeg(raw, jpg, orientation, fit_mode)
+            dur = max(4, int(slide["duration"]))
+            if dur <= 12:
+                seg = td_path / f"seg_{idx}_u{dur}.mp4"
+                _encode_unit(jpg, dur, seg)
+                concat_entries.append(f"file '{seg}'")
+            else:
+                q, rem = divmod(dur, 10)
+                seg10 = td_path / f"seg_{idx}_u10.mp4"
+                _encode_unit(jpg, 10, seg10)
+                concat_entries.extend([f"file '{seg10}'"] * q)
+                if rem > 0:
+                    segr = td_path / f"seg_{idx}_u{rem}.mp4"
+                    _encode_unit(jpg, rem, segr)
+                    concat_entries.append(f"file '{segr}'")
 
         concat_file = td_path / "concat.txt"
-        concat_file.write_text("\n".join(f"file '{p}'" for p in seg_paths), encoding="utf-8")
+        concat_file.write_text("\n".join(concat_entries), encoding="utf-8")
         tmp_out = td_path / "final.mp4"
         subprocess.run(
             [
@@ -3767,7 +3783,7 @@ async def _ensure_bv_playlist_video(slug: str) -> Dict[str, Any]:
         "slides": [(s["file_url"], s["duration"]) for s in raw_slides],
         "orientation": orientation,
         "fit_mode": fit_mode,
-        "ver": 2,
+        "ver": 3,
     }
     render_hash = hashlib.sha256(json.dumps(spec_payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     r2_key = f"tv-bv-renders/{safe_slug}_{render_hash}.mp4"

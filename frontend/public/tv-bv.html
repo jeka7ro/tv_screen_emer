@@ -8,6 +8,7 @@
     <meta http-equiv="pragma" content="no-cache">
 
     <title>Screen Media TV (BV)</title>
+    <script type="text/javascript" src="/msx/tvx-plugin.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -51,9 +52,9 @@
             left: 0;
             width: 100vw;
             height: 100vh;
-            z-index: 3;
+            z-index: 6;
             pointer-events: none;
-            opacity: 0.015;
+            opacity: 0.012;
             background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.8) 50%, transparent 100%);
             will-change: transform;
             animation: tv-sheen-sweep 18s linear infinite;
@@ -1891,7 +1892,7 @@
         style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:1;opacity:0.01;pointer-events:none;"></video>
     <!-- Full-screen visible 24fps H.264+AAC MP4 Stream (prevents LG webOS 6.0 screensaver/sleep) -->
     <video id="bv-stream-video" autoplay loop muted playsinline webkit-playsinline
-        style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:4;opacity:1;background:#000;pointer-events:none;"></video>
+        style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:4;opacity:1;pointer-events:none;"></video>
     <div id="anti-static-sheen"></div>
 
     <!-- 2. ACTIVE 2D CANVAS REPAINT -->
@@ -1979,6 +1980,11 @@
         var bvStreamListenersAttached = false;
         var bvRateCheckWallMs = 0;
         var bvRateCheckVidT = -1;
+        var bvStreamLoading = false;
+        var bvStreamMountStartedAtMs = 0;
+        var bvStreamFallbackUrl = '';
+        var bvStreamUsingFallback = false;
+        var bvStreamMountToken = 0;
 
         function detectClientApp() {
             try {
@@ -2152,6 +2158,11 @@
         function recoverBvStreamFromStall() {
             var stalledHash = bvStreamHash || '';
             var vid = document.getElementById('bv-stream-video');
+            bvStreamMountToken++;
+            bvStreamLoading = false;
+            bvStreamMountStartedAtMs = 0;
+            bvStreamFallbackUrl = '';
+            bvStreamUsingFallback = false;
             setBvStreamVisualActive(false);
             if (vid) {
                 try {
@@ -2176,13 +2187,47 @@
             pushWsTelemetry();
         }
 
+        function isBvStreamReadyToReveal(vid) {
+            return !!(vid && !vid.seeking && vid.readyState >= 3 && !vid.paused && !vid.ended && vid.videoWidth > 0);
+        }
+
         function attachBvStreamListeners() {
             if (bvStreamListenersAttached) return;
             var vid = document.getElementById('bv-stream-video');
             if (!vid) return;
             bvStreamListenersAttached = true;
+            function tryReveal() {
+                if (!remoteOverride && isBvStreamReadyToReveal(vid) && (bvStreamLoading || bvStreamModeActive)) {
+                    bvStreamLoading = false;
+                    setBvStreamVisualActive(true);
+                    try {
+                        if (window.TVXVideoPlugin && window.TVXVideoState) {
+                            TVXVideoPlugin.stopLoading();
+                            TVXVideoPlugin.startPlayback(true);
+                            TVXVideoPlugin.setState(TVXVideoState.PLAYING);
+                        }
+                    } catch (e) { }
+                    pushWsTelemetry();
+                }
+            }
+            vid.addEventListener('canplay', tryReveal);
+            vid.addEventListener('seeked', tryReveal);
+            vid.addEventListener('playing', tryReveal);
             vid.addEventListener('error', function () {
-                if (bvStreamModeActive) recoverBvStreamFromStall();
+                if ((bvStreamModeActive || bvStreamLoading) && bvStreamFallbackUrl && !bvStreamUsingFallback) {
+                    bvStreamUsingFallback = true;
+                    bvStreamMountStartedAtMs = Date.now();
+                    bvLastStreamTime = -1;
+                    bvStreamStallCount = 0;
+                    try {
+                        vid.src = bvStreamFallbackUrl;
+                        vid.load();
+                    } catch (e) {
+                        recoverBvStreamFromStall();
+                    }
+                    return;
+                }
+                if (bvStreamModeActive || bvStreamLoading) recoverBvStreamFromStall();
             });
             vid.addEventListener('ended', function () {
                 try {
@@ -2227,28 +2272,47 @@
                         }
                         bvStreamInfo = data;
                         if (data.hash && data.hash === bvStreamHash && (bvStreamBlobUrl || bvStreamPreferDirect)) {
-                            setBvStreamVisualActive(true);
+                            var curVid = document.getElementById('bv-stream-video');
+                            if (isBvStreamReadyToReveal(curVid)) {
+                                setBvStreamVisualActive(true);
+                            }
                             return;
                         }
                         bvStreamHash = data.hash || '';
-                        var rawUrl = resolveBvAssetUrl(data.video_url || data.direct_video_url);
+                        var directUrl = resolveBvAssetUrl(data.direct_video_url || '');
+                        var proxyFallbackUrl = resolveBvAssetUrl(data.video_url || '');
+                        var rawUrl = directUrl || proxyFallbackUrl;
+                        bvStreamFallbackUrl = (directUrl && proxyFallbackUrl && directUrl !== proxyFallbackUrl) ? proxyFallbackUrl : '';
+                        bvStreamUsingFallback = false;
                         var totalDur = Number(data.duration || 0);
                         var vid = document.getElementById('bv-stream-video');
                         if (!vid || !rawUrl) return;
 
                         function mountStreamUrl(srcUrl, isBlob) {
                             var oldBlob = bvStreamBlobUrl;
+                            var myToken = ++bvStreamMountToken;
                             bvStreamBlobUrl = isBlob ? srcUrl : null;
                             bvLastStreamTime = -1;
                             bvStreamStallCount = 0;
                             bvRateCheckWallMs = 0;
                             bvRateCheckVidT = -1;
-                            vid.muted = true;
+                            bvStreamLoading = true;
+                            bvStreamMountStartedAtMs = Date.now();
+                            // Keep #slides visible (z-index: 10) while #bv-stream-video loads & seeks behind (z-index: 4)
+                            setBvStreamVisualActive(false);
+                            vid.style.display = 'block';
+                            try {
+                                vid.muted = false;
+                                vid.volume = 0.02;
+                            } catch (e) {
+                                vid.muted = true;
+                            }
                             vid.src = srcUrl;
                             vid.load();
                             var doneMeta = false;
                             vid.addEventListener('loadedmetadata', function onMeta() {
                                 vid.removeEventListener('loadedmetadata', onMeta);
+                                if (myToken !== bvStreamMountToken) return;
                                 if (!doneMeta && totalDur > 0 && !remoteOverride) {
                                     doneMeta = true;
                                     try {
@@ -2256,7 +2320,6 @@
                                         vid.currentTime = Math.max(0, Math.min(totalDur - 0.5, sec));
                                     } catch (e) { }
                                 }
-                                setBvStreamVisualActive(true);
                                 if (!isPausedByRemote) {
                                     var p = vid.play();
                                     if (p && p.catch) {
@@ -2266,14 +2329,18 @@
                                         });
                                     }
                                 }
-                                pushWsTelemetry();
+                                if (isBvStreamReadyToReveal(vid) && !remoteOverride) {
+                                    bvStreamLoading = false;
+                                    setBvStreamVisualActive(true);
+                                    pushWsTelemetry();
+                                }
                                 if (oldBlob && oldBlob !== srcUrl) {
                                     try { URL.revokeObjectURL(oldBlob); } catch (e) { }
                                 }
                             });
                         }
 
-                        // Stream directly via CDN HTTP cache (no huge multi-MB Blob in low-RAM LG TV heap)
+                        // Stream directly via R2 HTTP CDN (fast 206 seek, zero multi-MB Blob in low-RAM TV heap)
                         mountStreamUrl(rawUrl, false);
                     } catch (e) { }
                 };
@@ -2302,12 +2369,14 @@
 
             var svEl = document.getElementById('bv-stream-video');
             var hwEl = document.getElementById('hw-video');
-            var diagStr = 'v=bv8'
+            var diagStr = 'v=bv9'
                 + ' eng=' + (bvStreamModeActive ? 'mp4' : 'slides')
                 + ' hid=' + (typeof document !== 'undefined' ? !!document.hidden : false)
                 + ' vt=' + (svEl ? Number(svEl.currentTime || 0).toFixed(1) : '-')
                 + ' vp=' + (svEl ? !!svEl.paused : true)
                 + ' vrs=' + (svEl ? svEl.readyState : 0)
+                + ' m=' + (svEl ? (svEl.muted ? 1 : 0) : 1)
+                + ' f=' + (window.self !== window.top ? 1 : 0)
                 + ' hw=' + (hwEl ? Number(hwEl.currentTime || 0).toFixed(1) : '-')
                 + ' hwp=' + (hwEl ? !!hwEl.paused : true)
                 + ' cs=' + currentSlide
@@ -3233,11 +3302,29 @@
                 return;
             }
 
-            // 2b. Fullscreen visible H.264+AAC MP4 stream engine (with 9s freeze recovery -> #slides)
+            // 2b. Fullscreen visible H.264+AAC MP4 stream engine (zero black screen while loading, 12s freeze recovery -> #slides)
             syncBvStreamVideo();
             setInterval(syncBvStreamVideo, 60000);
             setInterval(function () {
+                var vid = document.getElementById('bv-stream-video');
                 if (!bvStreamModeActive) {
+                    if (bvStreamLoading && vid && !remoteOverride) {
+                        if (isBvStreamReadyToReveal(vid)) {
+                            bvStreamLoading = false;
+                            setBvStreamVisualActive(true);
+                            pushWsTelemetry();
+                            return;
+                        }
+                        if (bvStreamMountStartedAtMs > 0 && (Date.now() - bvStreamMountStartedAtMs) >= 20000) {
+                            if (bvStreamFallbackUrl && !bvStreamUsingFallback) {
+                                bvStreamUsingFallback = true;
+                                bvStreamMountStartedAtMs = Date.now();
+                                try { vid.src = bvStreamFallbackUrl; vid.load(); } catch (e) { recoverBvStreamFromStall(); }
+                            } else {
+                                recoverBvStreamFromStall();
+                            }
+                        }
+                    }
                     if (!isPausedByRemote && !remoteOverride && allSlides.length > 1 && Date.now() >= manualJumpUntilMs) {
                         var expected = getSyncedSlideState();
                         if (expected && expected.index !== currentSlide) {
@@ -3252,7 +3339,6 @@
                     bvLastReportedStreamIdx = sv.index;
                     pushWsTelemetry();
                 }
-                var vid = document.getElementById('bv-stream-video');
                 if (!vid || isPausedByRemote || remoteOverride) return;
                 if (vid.paused && vid.src) {
                     vid.play().catch(function () { });
@@ -3494,6 +3580,43 @@
                     document.dispatchEvent(new Event('mousemove'));
                 } catch (e) { }
             };
+
+            // 8b. MSX TVXVideoPlugin bridge when hosted inside Media Station X video:plugin container
+            try {
+                if (window.self !== window.top && window.TVXPluginTools && window.TVXVideoPlugin) {
+                    TVXPluginTools.onReady(function () {
+                        var bvTvxVid = document.getElementById('bv-stream-video');
+                        TVXVideoPlugin.setupPlayer({
+                            init: function () { },
+                            ready: function () {
+                                try {
+                                    TVXVideoPlugin.applyVolume();
+                                    TVXVideoPlugin.stopLoading();
+                                    TVXVideoPlugin.startPlayback(true);
+                                    TVXVideoPlugin.setState(TVXVideoState.PLAYING);
+                                } catch (e) { }
+                            },
+                            dispose: function () { },
+                            play: function () { if (!isPausedByRemote && bvTvxVid) bvTvxVid.play().catch(function () { }); },
+                            pause: function () { if (isPausedByRemote && bvTvxVid) bvTvxVid.pause(); },
+                            stop: function () { },
+                            getDuration: function () { return Number((bvTvxVid && bvTvxVid.duration) || (bvStreamInfo && bvStreamInfo.duration) || 300); },
+                            getPosition: function () { return Number((bvTvxVid && bvTvxVid.currentTime) || 0); },
+                            setPosition: function (pos) { try { if (bvTvxVid) bvTvxVid.currentTime = Number(pos || 0); } catch (e) { } },
+                            setVolume: function (vol) { try { if (bvTvxVid) bvTvxVid.volume = Math.max(0.01, Math.min(1, Number(vol || 100) / 100)); } catch (e) { } },
+                            getVolume: function () { return Math.round(((bvTvxVid && bvTvxVid.volume) || 0.02) * 100); },
+                            setMuted: function () { },
+                            isMuted: function () { return !!(bvTvxVid && bvTvxVid.muted); },
+                            getSpeed: function () { return Number((bvTvxVid && bvTvxVid.playbackRate) || 1); },
+                            setSpeed: function (sp) { try { if (bvTvxVid) bvTvxVid.playbackRate = Number(sp || 1); } catch (e) { } },
+                            getUpdateData: function () {
+                                return { position: this.getPosition(), duration: this.getDuration(), speed: this.getSpeed() };
+                            }
+                        });
+                        TVXVideoPlugin.init();
+                    });
+                }
+            } catch (e) { }
 
             // 8. Auto-reload once when a new frontend deploy version appears on server
             var bvBuildVersion = null;

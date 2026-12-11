@@ -428,24 +428,8 @@
                 player.addEventListener('loadedmetadata', onMeta);
             }
 
-            // Download ONCE into memory Blob -> 0 egress & 0 bandwidth on infinite loop!
-            if (typeof fetch !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-                fetch(resolved, { cache: 'force-cache' })
-                    .then(function (resp) {
-                        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                        return resp.blob();
-                    })
-                    .then(function (blob) {
-                        var blobUrl = URL.createObjectURL(blob);
-                        attachAndPlay(blobUrl, true);
-                    })
-                    .catch(function () {
-                        // Safe fallback if CORS/Blob fails on older engine
-                        attachAndPlay(resolved, false);
-                    });
-            } else {
-                attachAndPlay(resolved, false);
-            }
+            // Stream directly via R2 HTTP CDN (fast 206 seek, avoids multi-MB Blob in low-RAM LG TV heap)
+            attachAndPlay(resolved, false);
         }
 
         function syncPlaylistVideo() {
@@ -466,7 +450,7 @@
                         videoInfo = data;
                         if (data.hash && data.hash !== currentHash) {
                             currentHash = data.hash;
-                            setVideoBlobSource(data.video_url || data.direct_video_url, Number(data.duration || 0));
+                            setVideoBlobSource(data.direct_video_url || data.video_url, Number(data.duration || 0));
                         }
                     } catch (e) { }
                 }
