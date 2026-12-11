@@ -2445,6 +2445,10 @@
                     var vidClr = document.getElementById('bv-stream-video');
                     if (vidClr) { try { vidClr.play().catch(function () { }); } catch (e) { } }
                 }
+            } else if (act === 'keepalive') {
+                if (typeof window.__bvKeepaliveNudge === 'function') {
+                    window.__bvKeepaliveNudge();
+                }
             }
 
             pushWsTelemetry();
@@ -3342,6 +3346,34 @@
                     }
                 } catch (e) { }
             }, 150000);
+
+            // 7b. Silent hourly keepalive hook (invoked via WebSocket/heartbeat 'keepalive' command, no flicker)
+            window.__bvKeepaliveNudge = function () {
+                try {
+                    if (!isPausedByRemote) {
+                        var streamVid = document.getElementById('bv-stream-video');
+                        if (bvStreamModeActive && streamVid && streamVid.paused && streamVid.src) {
+                            streamVid.play().catch(function () { });
+                        }
+                        var curSlideEl = document.getElementById('slide-' + currentSlide);
+                        var curVid = curSlideEl ? curSlideEl.querySelector('video') : null;
+                        if (curVid && curVid.paused) {
+                            curVid.play().catch(function () { });
+                        }
+                    }
+                    ensureHwVideoPlaying();
+                    ensureSilentAudio();
+                    requestWakeLock();
+                    if (asblPixel) {
+                        asblPixel.classList.add('spike');
+                        setTimeout(function () {
+                            asblPixel.classList.remove('spike');
+                        }, 250);
+                    }
+                    window.dispatchEvent(new Event('scroll'));
+                    document.dispatchEvent(new Event('mousemove'));
+                } catch (e) { }
+            };
 
             // 8. Auto-reload once when a new frontend deploy version appears on server
             var bvBuildVersion = null;

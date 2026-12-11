@@ -253,10 +253,12 @@ security = HTTPBearer()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing database connection...")
+    keepalive_task = None
     try:
         # Give DB more time if needed, but provide clear error
         await asyncio.wait_for(init_db(), timeout=120.0)
         logger.info("Database initialized successfully.")
+        keepalive_task = asyncio.create_task(_brasov_hourly_keepalive_loop())
     except asyncio.TimeoutError:
         logger.error(
             "CRITICAL: Database connection timed out after 120s. "
@@ -271,6 +273,12 @@ async def lifespan(app: FastAPI):
         # Same here, let it try to start
     yield
     logger.info("Shutting down...")
+    if keepalive_task and not keepalive_task.done():
+        keepalive_task.cancel()
+        try:
+            await keepalive_task
+        except asyncio.CancelledError:
+            pass
     await close_db()
 
 # Create the main app with increased file size limit
@@ -278,7 +286,7 @@ app = FastAPI(title="TV Screen Emergency API", lifespan=lifespan)
 
 @app.get("/api/version")
 async def get_version():
-    return {"version": "1.0.1", "features": ["folders", "db_fix"]}
+    return {"version": "1.0.2", "features": ["folders", "db_fix", "brasov_hourly_keepalive"]}
 
 # Increase max request body size to 500MB for video uploads
 app.router.route_class = type('CustomRoute', (app.router.route_class,), {
@@ -1682,9 +1690,87 @@ async def delete_screen(screen_id: str, request: Request, current_user: User = D
 ACTIVE_SCREEN_SOCKETS: Dict[str, List[WebSocket]] = {}
 
 _ALLOWED_REMOTE_ACTIONS = {
-    "next", "prev", "pause", "resume", "reload",
+    "next", "prev", "pause", "resume", "reload", "keepalive",
     "jump_slide", "play_content", "play_playlist", "clear_override"
 }
+
+_BRASOV_KEEPALIVE_SLUGS = ("smbv1", "smbv2", "smbv3")
+
+
+def _get_bucharest_now(utc_now: Optional[datetime] = None) -> datetime:
+    """Return local Europe/Bucharest datetime with stdlib fallback if zoneinfo tzdata is absent."""
+    utc_dt = utc_now or datetime.now(timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        return utc_dt.astimezone(ZoneInfo("Europe/Bucharest"))
+    except Exception:
+        # EU DST: last Sunday of March 01:00 UTC .. last Sunday of October 01:00 UTC
+        y = utc_dt.year
+        mar31 = datetime(y, 3, 31, 1, 0, tzinfo=timezone.utc)
+        dst_start = mar31 - timedelta(days=(mar31.weekday() + 1) % 7)
+        oct31 = datetime(y, 10, 31, 1, 0, tzinfo=timezone.utc)
+        dst_end = oct31 - timedelta(days=(oct31.weekday() + 1) % 7)
+        offset_hours = 3 if dst_start <= utc_dt < dst_end else 2
+        return utc_dt.astimezone(timezone(timedelta(hours=offset_hours)))
+
+
+async def _send_brasov_keepalive_once(now_utc: datetime, now_ro: datetime) -> int:
+    """Push silent 'keepalive' command to active Brașov screens without disrupting display."""
+    sent = 0
+    for slug in _BRASOV_KEEPALIVE_SLUGS:
+        try:
+            scr = await screen_get_by_slug(slug)
+            if not scr:
+                continue
+            sid = scr["id"]
+            la = scr.get("last_active")
+            if isinstance(la, datetime) and la.tzinfo is None:
+                la = la.replace(tzinfo=timezone.utc)
+            has_ws = bool(ACTIVE_SCREEN_SOCKETS.get(sid))
+            age_sec = (now_utc - la).total_seconds() if isinstance(la, datetime) else 999999
+            if not has_ws and age_sec > 180:
+                continue
+
+            command = {
+                "cmd_id": str(uuid.uuid4())[:12],
+                "action": "keepalive",
+                "payload": {"schedule": "hourly_10_22", "hour_ro": now_ro.strftime("%H:%M")},
+                "issued_at": now_utc.isoformat(),
+                "issued_by": "Auto Keepalive (10-22)",
+            }
+            ws_delivered = await _push_ws_to_screen(sid, {"type": "command", "command": command})
+            if ws_delivered == 0 and not scr.get("remote_command"):
+                await screen_set_remote_command(sid, command)
+            sent += 1
+            logger.info(f"Brașov hourly keepalive -> {slug}: ws_delivered={ws_delivered} hour={now_ro.strftime('%H:%M')}")
+        except Exception as exc:
+            logger.warning(f"Brașov hourly keepalive error for {slug}: {exc}")
+    return sent
+
+
+async def _brasov_hourly_keepalive_loop():
+    """Send silent hourly keepalive between 10:00 and 22:00 Europe/Bucharest to smbv1-3."""
+    last_sent_hour_key = None
+    boot_pending = True
+    await asyncio.sleep(15)
+    while True:
+        try:
+            now_utc = datetime.now(timezone.utc)
+            now_ro = _get_bucharest_now(now_utc)
+            hour_key = now_ro.strftime("%Y-%m-%d-%H")
+            in_window = 10 <= now_ro.hour <= 22
+            on_hour_mark = now_ro.minute <= 3
+            if in_window and hour_key != last_sent_hour_key and (boot_pending or on_hour_mark):
+                last_sent_hour_key = hour_key
+                boot_pending = False
+                await _send_brasov_keepalive_once(now_utc, now_ro)
+            elif not in_window:
+                boot_pending = False
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning(f"Brașov hourly keepalive loop error: {exc}")
+        await asyncio.sleep(30)
 
 
 def _sanitize_telemetry(body: Dict[str, Any], header_ua: str = "") -> tuple:
