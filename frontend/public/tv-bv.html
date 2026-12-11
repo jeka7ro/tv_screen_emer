@@ -39,8 +39,8 @@
             width: 100vw;
             height: 100vh;
             object-fit: cover;
-            z-index: 2;
-            opacity: 0.06;
+            z-index: 1;
+            opacity: 0;
             pointer-events: none;
         }
 
@@ -107,7 +107,7 @@
             left: 0;
             overflow: hidden;
             background: #000;
-            z-index: 1;
+            z-index: 10;
         }
 
         #slides {
@@ -1888,7 +1888,7 @@
     <!-- 1. ANTI-SCREENSAVER: Full-screen video layer (The ONLY known fix for LG WebOS) -->
     <!-- Official WebOS documentation: "Screensaver will NOT appear when a video is playing full screen (100% viewport, position 0,0)." -->
     <video id="hw-video" src="/keepalive-bv.mp4" autoplay loop muted playsinline webkit-playsinline
-        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:2;opacity:0.06;pointer-events:none;"></video>
+        style="position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:1;opacity:0;pointer-events:none;"></video>
     <!-- Full-screen visible H.264+AAC MP4 Stream (zero egress Blob loop, prevents LG webOS 6.0 screensaver) -->
     <video id="bv-stream-video" autoplay loop playsinline webkit-playsinline
         style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:cover;z-index:4;opacity:1;background:#000;pointer-events:none;"></video>
@@ -2137,7 +2137,7 @@
                 if (slidesEl) slidesEl.style.visibility = 'visible';
                 if (rotEl) {
                     rotEl.style.background = '#000';
-                    rotEl.style.zIndex = '1';
+                    rotEl.style.zIndex = '10';
                 }
                 if (hwEl) {
                     hwEl.style.display = 'block';
@@ -2303,7 +2303,7 @@
 
             var svEl = document.getElementById('bv-stream-video');
             var hwEl = document.getElementById('hw-video');
-            var diagStr = 'v=bv6'
+            var diagStr = 'v=bv7'
                 + ' eng=' + (bvStreamModeActive ? 'mp4' : 'slides')
                 + ' hid=' + (typeof document !== 'undefined' ? !!document.hidden : false)
                 + ' vt=' + (svEl ? Number(svEl.currentTime || 0).toFixed(1) : '-')
