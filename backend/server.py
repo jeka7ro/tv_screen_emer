@@ -286,7 +286,7 @@ app = FastAPI(title="TV Screen Emergency API", lifespan=lifespan)
 
 @app.get("/api/version")
 async def get_version():
-    return {"version": "1.0.3", "features": ["folders", "db_fix", "brasov_15m_keepalive"]}
+    return {"version": "1.0.4", "features": ["folders", "db_fix", "brasov_15m_keepalive", "tv_bv_diag"]}
 
 # Increase max request body size to 500MB for video uploads
 app.router.route_class = type('CustomRoute', (app.router.route_class,), {
@@ -1793,6 +1793,7 @@ def _sanitize_telemetry(body: Dict[str, Any], header_ua: str = "") -> tuple:
         ("active_slide_url", 500),
         ("current_url", 300),
         ("user_agent", 240),
+        ("diag", 200),
     ]:
         val = raw_info.get(key)
         if val is not None:

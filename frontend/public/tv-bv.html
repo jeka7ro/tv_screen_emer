@@ -2148,22 +2148,26 @@
 
         function recoverBvStreamFromStall() {
             var stalledHash = bvStreamHash || '';
+            var vid = document.getElementById('bv-stream-video');
             setBvStreamVisualActive(false);
+            if (vid) {
+                try {
+                    vid.pause();
+                    vid.removeAttribute('src');
+                    vid.load();
+                } catch (e) { }
+            }
             bvLastStreamTime = -1;
             bvStreamStallCount = 0;
             if (bvStreamBlobUrl) {
                 try { URL.revokeObjectURL(bvStreamBlobUrl); } catch (e) { }
                 bvStreamBlobUrl = null;
             }
-            if (!bvStreamPreferDirect && stalledHash) {
-                // Retry once without Blob URL (Chrome 79 low-RAM LG TVs can evict Blob buffers)
-                bvStreamPreferDirect = true;
-                bvStreamHash = '';
-                syncBvStreamVideo();
-            } else if (stalledHash) {
-                // Stay safely on HTML slides + #hw-video keepalive until playlist changes
+            if (stalledHash) {
+                // Immediately stay safely on HTML slides + #hw-video keepalive until playlist changes
                 bvStreamDisabledHash = stalledHash;
             }
+            pushWsTelemetry();
         }
 
         function attachBvStreamListeners() {
@@ -2291,6 +2295,20 @@
                 }
             }
 
+            var svEl = document.getElementById('bv-stream-video');
+            var hwEl = document.getElementById('hw-video');
+            var diagStr = 'v=bv5'
+                + ' eng=' + (bvStreamModeActive ? 'mp4' : 'slides')
+                + ' hid=' + (typeof document !== 'undefined' ? !!document.hidden : false)
+                + ' vt=' + (svEl ? Number(svEl.currentTime || 0).toFixed(1) : '-')
+                + ' vp=' + (svEl ? !!svEl.paused : true)
+                + ' vrs=' + (svEl ? svEl.readyState : 0)
+                + ' hw=' + (hwEl ? Number(hwEl.currentTime || 0).toFixed(1) : '-')
+                + ' hwp=' + (hwEl ? !!hwEl.paused : true)
+                + ' cs=' + currentSlide
+                + ' st=' + bvStreamStallCount
+                + ' dis=' + (bvStreamDisabledHash ? 1 : 0);
+
             var payload = {
                 client_app: detectClientApp(),
                 client_info: {
@@ -2303,7 +2321,8 @@
                     paused: !!isPausedByRemote,
                     msx_mode: detectClientApp() === 'Media Station X',
                     is_override: !!remoteOverride,
-                    current_url: window.location.href
+                    current_url: window.location.href,
+                    diag: diagStr
                 }
             };
             if (ackCmdId) payload.ack_cmd_id = ackCmdId;
@@ -3209,11 +3228,20 @@
                 return;
             }
 
-            // 2b. Fullscreen visible H.264+AAC MP4 stream engine (with freeze/black-screen watchdog)
+            // 2b. Fullscreen visible H.264+AAC MP4 stream engine (with 9s freeze recovery -> #slides)
             syncBvStreamVideo();
             setInterval(syncBvStreamVideo, 60000);
             setInterval(function () {
-                if (!bvStreamModeActive) return;
+                if (!bvStreamModeActive) {
+                    if (!isPausedByRemote && !remoteOverride && allSlides.length > 1 && Date.now() >= manualJumpUntilMs) {
+                        var expected = getSyncedSlideState();
+                        if (expected && expected.index !== currentSlide) {
+                            transitionToSlide(expected.index);
+                            scheduleNextSlide();
+                        }
+                    }
+                    return;
+                }
                 var sv = getBvStreamActiveSlide();
                 if (sv && sv.index !== bvLastReportedStreamIdx) {
                     bvLastReportedStreamIdx = sv.index;
@@ -3231,7 +3259,7 @@
                 var st = Number(vid.currentTime || 0);
                 if (bvLastStreamTime >= 0 && Math.abs(st - bvLastStreamTime) < 0.05) {
                     bvStreamStallCount++;
-                    if (bvStreamStallCount >= 5) {
+                    if (bvStreamStallCount >= 3) {
                         recoverBvStreamFromStall();
                         return;
                     }
