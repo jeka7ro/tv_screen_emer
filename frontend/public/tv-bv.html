@@ -2190,6 +2190,12 @@
 
         function syncBvStreamVideo() {
             if (isPreview || !slug || remoteOverride) return;
+            // On LG webOS Chrome 79, HTML #slides + lightweight #hw-video loop is 100% immune
+            // to multi-MB MP4 VDEC freezes and slow-motion playback (?mp4=1 opts into MP4 mode).
+            if (params.get('mp4') !== '1') {
+                setBvStreamVisualActive(false);
+                return;
+            }
             attachBvStreamListeners();
             try {
                 var xhr = new XMLHttpRequest();
@@ -2297,7 +2303,7 @@
 
             var svEl = document.getElementById('bv-stream-video');
             var hwEl = document.getElementById('hw-video');
-            var diagStr = 'v=bv5'
+            var diagStr = 'v=bv6'
                 + ' eng=' + (bvStreamModeActive ? 'mp4' : 'slides')
                 + ' hid=' + (typeof document !== 'undefined' ? !!document.hidden : false)
                 + ' vt=' + (svEl ? Number(svEl.currentTime || 0).toFixed(1) : '-')
