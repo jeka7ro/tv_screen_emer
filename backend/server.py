@@ -2,8 +2,11 @@ import json
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Form, status, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, FileResponse, RedirectResponse
+from fastapi.responses import JSONResponse, FileResponse, RedirectResponse, StreamingResponse
 import hashlib
+import hmac
+import io
+import zipfile
 import subprocess
 import tempfile
 import urllib.request
@@ -74,6 +77,8 @@ from db import (
     screen_update_heartbeat,
     screen_set_remote_command,
     screen_clear_remote_command,
+    screen_update_lg_bridge_by_slug,
+    screen_set_lg_bridge_command,
     screen_delete,
     screens_count,
     screens_count_online,
@@ -286,7 +291,7 @@ app = FastAPI(title="TV Screen Emergency API", lifespan=lifespan)
 
 @app.get("/api/version")
 async def get_version():
-    return {"version": "1.0.7", "features": ["folders", "db_fix", "brasov_15m_keepalive", "tv_bv_diag", "tv_bv_fast_unit_concat", "tv_bv_honest_render_status"]}
+    return {"version": "1.0.8", "features": ["folders", "db_fix", "brasov_15m_keepalive", "tv_bv_diag", "tv_bv_fast_unit_concat", "tv_bv_honest_render_status", "brasov_lg_lan_bridge"]}
 
 # Increase max request body size to 500MB for video uploads
 app.router.route_class = type('CustomRoute', (app.router.route_class,), {
@@ -527,6 +532,8 @@ class Screen(BaseModel):
     client_app: Optional[str] = None
     client_info: Optional[Dict[str, Any]] = None
     remote_command: Optional[Dict[str, Any]] = None
+    lg_bridge_info: Optional[Dict[str, Any]] = None
+    lg_bridge_command: Optional[Dict[str, Any]] = None
     ws_connected: Optional[bool] = False
 
 class ScreenCreate(BaseModel):
@@ -1973,6 +1980,214 @@ async def send_screen_remote_command(
     return {
         "message": "Comandă trimisă" if ws_delivered > 0 else "Comandă programată pentru următorul heartbeat",
         "ws_delivered": ws_delivered,
+        "command": command,
+    }
+
+
+_ALLOWED_LG_BRIDGE_ACTIONS = {
+    "turn_on_screen",
+    "wake_on_lan",
+    "launch_msx",
+    "launch_browser",
+    "nudge_awake",
+    "poll_now",
+}
+
+
+class LgBridgeCommandRequest(BaseModel):
+    action: str
+
+
+def _get_brasov_lg_bridge_token() -> str:
+    explicit = os.environ.get("BRASOV_LG_BRIDGE_TOKEN", "").strip()
+    if explicit:
+        return explicit
+    return hmac.new(
+        SECRET_KEY.encode("utf-8"),
+        b"brasov-lg-bridge-v1",
+        hashlib.sha256,
+    ).hexdigest()[:40]
+
+
+def _resolve_public_api_base(request: Request) -> str:
+    env_base = os.environ.get("PUBLIC_API_BASE", "").strip().rstrip("/")
+    if env_base:
+        return env_base
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    if not host or host.startswith(("127.0.0.1", "localhost")):
+        return "https://tv-screen-emer.onrender.com/api"
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+    return f"{proto}://{host}/api"
+
+
+@api_router.get("/brasov-bridge/setup")
+async def brasov_bridge_setup(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin" and not current_user.is_super_admin:
+        raise HTTPException(status_code=403, detail="Acces permis doar pentru Admin")
+    screens = []
+    for slug in _BRASOV_KEEPALIVE_SLUGS:
+        scr = await screen_get_by_slug(slug)
+        if scr:
+            screens.append({
+                "id": scr["id"],
+                "slug": scr["slug"],
+                "name": scr.get("name"),
+                "lg_bridge_info": scr.get("lg_bridge_info") or {},
+            })
+    return {
+        "api_base": _resolve_public_api_base(request),
+        "bridge_token": _get_brasov_lg_bridge_token(),
+        "screens": screens,
+    }
+
+
+@api_router.get("/brasov-bridge/download-kit")
+async def brasov_bridge_download_kit(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin" and not current_user.is_super_admin:
+        raise HTTPException(status_code=403, detail="Acces permis doar pentru Admin")
+    kit_dir = BASE_DIR / "brasov_lg_bridge"
+    if not kit_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Kit-ul PowerShell nu a fost găsit pe server")
+
+    buf = io.BytesIO()
+    setup_json = json.dumps(
+        {
+            "api_base": _resolve_public_api_base(request),
+            "bridge_token": _get_brasov_lg_bridge_token(),
+        },
+        indent=2,
+    )
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(kit_dir.iterdir()):
+            if not file_path.is_file():
+                continue
+            if file_path.suffix.lower() not in (".ps1", ".vbs", ".md"):
+                continue
+            zf.write(file_path, arcname=file_path.name)
+        zf.writestr("bridge-setup.json", setup_json)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="LgTvKeepAlive.zip"'},
+    )
+
+
+@api_router.post("/brasov-bridge/sync")
+async def brasov_bridge_sync(request: Request):
+    incoming_token = (request.headers.get("x-bridge-token") or "").strip()
+    expected_token = _get_brasov_lg_bridge_token()
+    if not incoming_token or not hmac.compare_digest(incoming_token, expected_token):
+        raise HTTPException(status_code=401, detail="Token bridge invalid")
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Body JSON invalid")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Payload invalid")
+
+    host = str(body.get("host") or "")[:80].strip()
+    bridge_version = str(body.get("bridge_version") or "")[:30].strip()
+    raw_acks = body.get("acks") if isinstance(body.get("acks"), dict) else {}
+    raw_screens = body.get("screens") if isinstance(body.get("screens"), list) else []
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    pending_commands: Dict[str, Any] = {}
+    updated_slugs: List[str] = []
+
+    for item in raw_screens:
+        if not isinstance(item, dict):
+            continue
+        slug = str(item.get("slug") or "").strip().lower()
+        if slug not in _BRASOV_KEEPALIVE_SLUGS:
+            continue
+
+        clean_info = {
+            "bridge_host": host,
+            "bridge_version": bridge_version,
+            "last_bridge_at": now_iso,
+            "ip": str(item.get("ip") or "")[:45],
+            "mac": str(item.get("mac") or "")[:24],
+            "ssap_port": int(item.get("ssap_port") or 3001),
+            "paired": bool(item.get("paired", False)),
+            "reachable": bool(item.get("reachable", False)),
+            "power_state": str(item.get("power_state") or "unknown")[:40],
+            "foreground_app": str(item.get("foreground_app") or "")[:120],
+            "nudge_sent": bool(item.get("nudge_sent", False)),
+            "turn_on_sent": bool(item.get("turn_on_sent", False)),
+            "wol_sent": bool(item.get("wol_sent", False)),
+            "in_schedule": bool(item.get("in_schedule", True)),
+            "last_error": str(item.get("last_error") or "")[:200],
+        }
+        ack_id = raw_acks.get(slug)
+        scr = await screen_update_lg_bridge_by_slug(
+            slug,
+            clean_info,
+            ack_cmd_id=str(ack_id) if ack_id else None,
+        )
+        updated_slugs.append(slug)
+        if scr and scr.get("lg_bridge_command"):
+            pending_commands[slug] = scr["lg_bridge_command"]
+
+    return {
+        "ok": True,
+        "updated": updated_slugs,
+        "pending_commands": pending_commands,
+        "server_time": now_iso,
+    }
+
+
+@api_router.post("/screens/{screen_id}/lg-bridge-command")
+async def send_lg_bridge_command(
+    screen_id: str,
+    cmd_req: LgBridgeCommandRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role not in ("admin", "manager") and not current_user.is_super_admin:
+        raise HTTPException(status_code=403, detail="Acces permis doar pentru Admin sau Manager")
+
+    action = (cmd_req.action or "").strip().lower()
+    if action not in _ALLOWED_LG_BRIDGE_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"Acțiune LG bridge invalidă: {action}")
+
+    screen = await screen_get(screen_id)
+    if not screen:
+        raise HTTPException(status_code=404, detail="Ecranul nu a fost găsit")
+    if (screen.get("slug") or "").lower() not in _BRASOV_KEEPALIVE_SLUGS:
+        raise HTTPException(status_code=400, detail="Controlul fizic LG Kiosk este disponibil doar pentru ecranele din Brașov")
+
+    res_org = _verify_org_access(screen, current_user, request, "ecranul")
+    screen_org = screen.get("organization_id") or res_org
+    if current_user.role == "manager" and current_user.location_id and screen.get("location_id") != current_user.location_id:
+        raise HTTPException(status_code=403, detail="Acces permis doar la ecranele locației proprii")
+
+    command = {
+        "cmd_id": str(uuid.uuid4())[:12],
+        "action": action,
+        "issued_at": datetime.now(timezone.utc).isoformat(),
+        "issued_by": current_user.full_name,
+    }
+    await screen_set_lg_bridge_command(screen_id, command)
+    await log_activity(
+        current_user.id,
+        current_user.full_name,
+        "lg_bridge_command",
+        "screen",
+        screen_id,
+        "INFO",
+        {"action": action, "cmd_id": command["cmd_id"], "slug": screen.get("slug")},
+        organization_id=screen_org,
+    )
+    return {
+        "message": "Comanda fizică LG a fost programată pentru Kiosk PC (max ~30s)",
         "command": command,
     }
 

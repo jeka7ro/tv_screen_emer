@@ -253,6 +253,8 @@ async def init_db() -> None:
         ("client_app", "TEXT", "NULL"),
         ("client_info", "JSONB", "'{}'::jsonb"),
         ("remote_command", "JSONB", "NULL"),
+        ("lg_bridge_info", "JSONB", "'{}'::jsonb"),
+        ("lg_bridge_command", "JSONB", "NULL"),
     ]:
         try:
             await pool.execute(f"ALTER TABLE screens ADD COLUMN IF NOT EXISTS {col} {col_type} DEFAULT {default}")
@@ -318,15 +320,16 @@ def _row(r: Optional[asyncpg.Record]) -> Optional[Dict[str, Any]]:
                 except:
                     # Not JSON? Treat as single item or empty
                     d[k] = [v] if v and k != "items" else []
-        elif k in ("client_info", "remote_command"):
+        elif k in ("client_info", "remote_command", "lg_bridge_info", "lg_bridge_command"):
+            default_obj = {} if k in ("client_info", "lg_bridge_info") else None
             if v is None:
-                d[k] = {} if k == "client_info" else None
+                d[k] = default_obj
             elif isinstance(v, str):
                 try:
                     parsed = json.loads(v)
-                    d[k] = parsed if isinstance(parsed, dict) else ({} if k == "client_info" else None)
+                    d[k] = parsed if isinstance(parsed, dict) else default_obj
                 except Exception:
-                    d[k] = {} if k == "client_info" else None
+                    d[k] = default_obj
             # if already a list/dict (from JSONB), leave it as is
     return d
 
@@ -793,6 +796,37 @@ async def screen_clear_remote_command(id: str, expected_cmd_id: Optional[str] = 
         )
     else:
         await _execute("UPDATE screens SET remote_command = NULL WHERE id = $1", id)
+
+
+async def screen_update_lg_bridge_by_slug(
+    slug: str,
+    bridge_info: Dict[str, Any],
+    ack_cmd_id: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Persist LAN LG bridge hardware telemetry independently of player heartbeat/client_info."""
+    info_json = json.dumps(bridge_info or {})
+    if ack_cmd_id:
+        await _execute(
+            """UPDATE screens
+               SET lg_bridge_info = $1::jsonb,
+                   lg_bridge_command = CASE
+                       WHEN lg_bridge_command->>'cmd_id' = $2 THEN NULL
+                       ELSE lg_bridge_command
+                   END
+               WHERE slug = $3""",
+            info_json, str(ack_cmd_id), slug,
+        )
+    else:
+        await _execute(
+            "UPDATE screens SET lg_bridge_info = $1::jsonb WHERE slug = $2",
+            info_json, slug,
+        )
+    return await screen_get_by_slug(slug)
+
+
+async def screen_set_lg_bridge_command(id: str, command: Optional[Dict[str, Any]]) -> None:
+    cmd_json = json.dumps(command) if command is not None else None
+    await _execute("UPDATE screens SET lg_bridge_command = $1::jsonb WHERE id = $2", cmd_json, id)
 
 
 async def screen_delete(id: str) -> bool:

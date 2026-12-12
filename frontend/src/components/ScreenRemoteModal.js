@@ -29,6 +29,8 @@ import {
   Sparkles,
   AlertTriangle,
   Clock,
+  Power,
+  Download,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../utils/api';
@@ -420,6 +422,14 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
 
   const scr = liveScreen || initialScreen;
   const info = scr?.client_info || {};
+  const canDownloadKioskKit = useMemo(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem('user') || 'null');
+      return Boolean(u && (u.role === 'admin' || u.is_super_admin));
+    } catch {
+      return false;
+    }
+  }, []);
   const liveness = getScreenLiveness(scr, nowMs);
   const msxParamUrl = scr?.slug ? `https://smr.onl/msx/${scr.slug}` : '';
 
@@ -556,6 +566,47 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
       }, 650);
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Eroare la trimiterea comenzii către TV');
+    } finally {
+      setSendingKey(null);
+    }
+  };
+
+  const sendLgBridgeCommand = async (action) => {
+    if (!scr?.id || sendingKey) return;
+    const opKey = `lg_${action}`;
+    setSendingKey(opKey);
+    try {
+      const res = await api.post(`/screens/${scr.id}/lg-bridge-command`, { action });
+      toast.success(res.data?.message || 'Comandă fizică trimisă spre Kiosk PC');
+      await refreshScreen();
+      setTimeout(() => {
+        refreshScreen();
+        if (onUpdated) onUpdated();
+      }, 800);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Eroare la comanda LG Kiosk Bridge');
+    } finally {
+      setSendingKey(null);
+    }
+  };
+
+  const handleDownloadKioskKit = async () => {
+    if (sendingKey) return;
+    setSendingKey('download_kit');
+    try {
+      const res = await api.get('/brasov-bridge/download-kit', { responseType: 'blob' });
+      const blob = new Blob([res.data], { type: 'application/zip' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'LgTvKeepAlive.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Kit Kiosk (.zip) descărcat cu token preconfigurat');
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Doar Adminul poate descărca kit-ul Kiosk');
     } finally {
       setSendingKey(null);
     }
@@ -834,6 +885,127 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
               </button>
             )}
           </div>
+
+          {(['smbv1', 'smbv2', 'smbv3'].includes((scr.slug || '').toLowerCase()) || Boolean(scr.lg_bridge_info?.bridge_host)) && (() => {
+            const bridgeInfo = scr.lg_bridge_info || {};
+            const bridgeTs = bridgeInfo.last_bridge_at ? new Date(bridgeInfo.last_bridge_at).getTime() : NaN;
+            const bridgeAgeSec = Number.isFinite(bridgeTs) ? Math.max(0, Math.round((nowMs - bridgeTs) / 1000)) : null;
+            const bridgeOnline = bridgeAgeSec !== null && bridgeAgeSec <= 120;
+            const powerRaw = String(bridgeInfo.power_state || '');
+            const powerLower = powerRaw.toLowerCase();
+            const isPanelOn = bridgeOnline && bridgeInfo.reachable && powerLower === 'active';
+
+            return (
+              <div className="rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      Control Fizic LG (Kiosk LAN)
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        bridgeOnline
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70'
+                          : 'bg-slate-100 text-slate-600 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                      }`}
+                    >
+                      {bridgeOnline
+                        ? `Bridge ${bridgeInfo.bridge_host || 'Kiosk'} (${bridgeAgeSec}s)`
+                        : 'Așteaptă agentul de pe Kiosk PC'}
+                    </span>
+                    {bridgeOnline && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          isPanelOn
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70'
+                            : 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70'
+                        }`}
+                      >
+                        Panou TV: {powerRaw || (bridgeInfo.reachable ? 'conectat' : 'inaccesibil')}
+                      </span>
+                    )}
+                    {bridgeInfo.foreground_app && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        App LG: {bridgeInfo.foreground_app}
+                      </span>
+                    )}
+                  </div>
+                  {canDownloadKioskKit && (
+                    <button
+                      type="button"
+                      onClick={handleDownloadKioskKit}
+                      disabled={Boolean(sendingKey)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50"
+                      title="Descarcă LgTvKeepAlive.zip cu token preconfigurat pentru PC-ul Kiosk"
+                    >
+                      {sendingKey === 'download_kit' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                      <span>Descarcă Kit Kiosk (.zip)</span>
+                    </button>
+                  )}
+                </div>
+
+                {(bridgeInfo.ip || scr.lg_bridge_command?.action || bridgeInfo.last_error) && (
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    {bridgeInfo.ip && (
+                      <span>
+                        LAN TV: <strong className="text-slate-700 dark:text-slate-200">{bridgeInfo.ip}</strong>
+                        {bridgeInfo.mac ? ` (${bridgeInfo.mac})` : ''}
+                      </span>
+                    )}
+                    {scr.lg_bridge_command?.action && (
+                      <span className="text-indigo-600 dark:text-indigo-400 font-medium">
+                        Comandă în coadă: {scr.lg_bridge_command.action}
+                      </span>
+                    )}
+                    {bridgeInfo.last_error && (
+                      <span className="text-rose-600 dark:text-rose-400 truncate max-w-md" title={bridgeInfo.last_error}>
+                        Eroare LAN: {bridgeInfo.last_error}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => sendLgBridgeCommand('turn_on_screen')}
+                    disabled={Boolean(sendingKey)}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-all disabled:opacity-50"
+                  >
+                    {sendingKey === 'lg_turn_on_screen' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Power className="w-3.5 h-3.5" />}
+                    <span>Aprinde / Trezire TV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendLgBridgeCommand('launch_msx')}
+                    disabled={Boolean(sendingKey)}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition-all disabled:opacity-50"
+                  >
+                    {sendingKey === 'lg_launch_msx' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Tv className="w-3.5 h-3.5" />}
+                    <span>Deschide MSX</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendLgBridgeCommand('launch_browser')}
+                    disabled={Boolean(sendingKey)}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition-all disabled:opacity-50"
+                  >
+                    {sendingKey === 'lg_launch_browser' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Globe className="w-3.5 h-3.5" />}
+                    <span>Deschide Browser</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendLgBridgeCommand('nudge_awake')}
+                    disabled={Boolean(sendingKey)}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition-all disabled:opacity-50"
+                  >
+                    {sendingKey === 'lg_nudge_awake' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>Ping Anti-Sleep</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Strictly Screen Playlist-Scoped Picker */}
           <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-slate-800">
