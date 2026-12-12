@@ -62,7 +62,10 @@ foreach ($lif in $lanIfs) {
     Write-Host ("  Interfata LAN: {0} | IP PC: {1} | Subnet scanat: {2}.1-254" -f $lif.InterfaceName, $lif.Ip, $lif.Prefix24) -ForegroundColor Gray
 }
 
-$discovered = Find-LgWebOsTvs -ScanTimeoutMs 650
+$discovered = New-Object System.Collections.Generic.List[object]
+@(Find-LgWebOsTvs -ScanTimeoutMs 650) | ForEach-Object {
+    if ($null -ne $_) { [void]$discovered.Add($_) }
+}
 if ($discovered.Count -eq 0) {
     Write-Host 'Nu am detectat niciun TV cu port 3001/3000 deschis acum.' -ForegroundColor Yellow
     Write-Host 'Asigura-te ca TV-urile LG sunt PORNITE si LG Connect Apps este ON.' -ForegroundColor Yellow
