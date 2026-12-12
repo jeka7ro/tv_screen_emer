@@ -2415,7 +2415,7 @@
                 activeUrl = '';
             }
 
-            var diagStr = 'v=bv10'
+            var diagStr = 'v=bv11'
                 + ' eng=' + (bvStreamModeActive ? 'mp4' : 'slides')
                 + ' rs=' + renderStatus
                 + ' hid=' + (typeof document !== 'undefined' ? !!document.hidden : false)
@@ -3422,8 +3422,39 @@
                 }
             }, 3000);
 
-            // 3. No aggressive hard page reload — preserves remote user gesture, AudioContext & MediaSession state!
-            // Background API sync (loadScreen every 60s) already handles updates cleanly in RAM.
+            // 3. Layer 0: 8.5-Minute Wi-Fi-Safe Navigation Refresh (matches proven tv.html/tv2.html browser anti-sleep)
+            // Resets LG webOS & Samsung Tizen browser inactivity timers and clears TV GPU/RAM cleanly.
+            function triggerSafeNavigationRefresh() {
+                try {
+                    if (isPausedByRemote || remoteOverride) {
+                        setTimeout(triggerSafeNavigationRefresh, 60000);
+                        return;
+                    }
+                    var ping = new XMLHttpRequest();
+                    ping.open('HEAD', '/keepalive.mp4?_t=' + Date.now(), true);
+                    ping.timeout = 5000;
+                    ping.onload = function () {
+                        if (ping.status >= 200 && ping.status < 400) {
+                            try {
+                                var nextUrl = new URL(window.location.href);
+                                nextUrl.searchParams.set('t', String(Date.now()));
+                                window.location.replace(nextUrl.toString());
+                            } catch (e) {
+                                var sep = window.location.search ? '&' : '?';
+                                window.location.replace(window.location.href.replace(/([?&])_r=\d+/g, '').replace(/[?&]$/, '') + sep + '_r=' + Date.now());
+                            }
+                        } else {
+                            setTimeout(triggerSafeNavigationRefresh, 30000);
+                        }
+                    };
+                    ping.onerror = ping.ontimeout = function () {
+                        setTimeout(triggerSafeNavigationRefresh, 30000);
+                    };
+                    ping.send();
+                } catch (e) { }
+            }
+            window.__triggerSafeNavigationRefresh = triggerSafeNavigationRefresh;
+            setInterval(triggerSafeNavigationRefresh, 510000); // 8.5 minutes beats 10-15m browser timers
 
             // 3b. Periodic DOM/title activity ping every 15s (non-visual)
             setInterval(function () {
