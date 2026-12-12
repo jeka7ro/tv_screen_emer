@@ -35,13 +35,13 @@ import api from '../utils/api';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || '';
 
-const resolveMediaUrl = (url) => {
+export const resolveMediaUrl = (url) => {
   if (!url) return '';
   if (/^https?:\/\//i.test(url)) return url;
   return url.startsWith('/') ? `${BACKEND_URL}${url}` : url;
 };
 
-const isVideoAsset = (url) => {
+export const isVideoAsset = (url) => {
   if (!url) return false;
   return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url);
 };
@@ -119,35 +119,136 @@ export const getScreenLiveness = (screen, nowMs = Date.now()) => {
   };
 };
 
-// Mirror tv-bv.html wall-clock sync formula when TV v2 telemetry hasn't connected yet
-const computeSyncedSlideIndex = (slides, serverClockOffsetMs = 0) => {
-  if (!Array.isArray(slides) || slides.length <= 1) return 0;
-  const durations = slides.map((s) => Math.max(4, Number(s?.duration) || 10) * 1000);
-  const total = durations.reduce((a, b) => a + b, 0);
-  if (total <= 0) return 0;
-  const nowMs = Date.now() + (Number(serverClockOffsetMs) || 0);
-  const pos = ((nowMs % total) + total) % total;
-  let acc = 0;
-  for (let i = 0; i < durations.length; i++) {
-    acc += durations[i];
-    if (pos < acc) return i;
+export const getTvTelemetrySummary = (screen, nowMs = Date.now()) => {
+  const liveness = getScreenLiveness(screen, nowMs);
+  const info = screen?.client_info || {};
+  const isLive = liveness.state === 'live';
+  const isStalled = liveness.state === 'stalled';
+  const hasTelemetry = Boolean(info.active_slide_title || info.last_telemetry_at || screen?.client_app);
+  const diag = String(info.diag || '');
+  const renderStatus = String(info.render_status || '');
+  const isBlackLoading = isLive && (renderStatus === 'black_loading' || /\brs=black_loading\b/.test(diag) || /\b(hid=true)\b/.test(diag));
+  const isConfirmedLive = isLive && hasTelemetry && Boolean(info.active_slide_title) && !isBlackLoading;
+  const activeIdx = isLive && hasTelemetry && Number.isInteger(info.active_slide_index) ? info.active_slide_index : null;
+  const slidesTotal = isLive && hasTelemetry && Number.isInteger(info.slides_total) && info.slides_total > 0 ? info.slides_total : null;
+  const liveMediaUrl = isConfirmedLive && info.active_slide_url ? resolveMediaUrl(info.active_slide_url) : '';
+  const engineLabel = /\beng=mp4\b/.test(diag)
+    ? 'MP4 24fps'
+    : /\beng=slides\b/.test(diag)
+    ? 'Slide HTML'
+    : '';
+  return {
+    liveness,
+    info,
+    isLive,
+    isStalled,
+    hasTelemetry,
+    isBlackLoading,
+    isConfirmedLive,
+    activeIdx,
+    slidesTotal,
+    liveMediaUrl,
+    engineLabel,
+  };
+};
+
+export const ScreenLiveSurface = ({
+  screen,
+  fallbackThumb = '',
+  fallbackIsVideo = false,
+  showFallbackThumb = false,
+  compact = false,
+  className = '',
+}) => {
+  const tv = getTvTelemetrySummary(screen);
+  const { liveness, info, isLive, isStalled, isBlackLoading, isConfirmedLive, activeIdx, slidesTotal, liveMediaUrl } = tv;
+  const resolvedFallback = fallbackThumb ? resolveMediaUrl(fallbackThumb) : '';
+
+  if (!isLive) {
+    return (
+      <div className={`relative w-full h-full bg-slate-950 flex flex-col items-center justify-center text-center px-3 select-none ${className}`}>
+        <WifiOff className={`${compact ? 'w-5 h-5' : 'w-7 h-7'} ${isStalled ? 'text-amber-400' : 'text-rose-400'} mb-1.5`} />
+        <span className={`font-black uppercase tracking-wider text-white ${compact ? 'text-[10px]' : 'text-xs'}`}>
+          {isStalled ? 'Semnal oprit' : 'TV Offline'}
+        </span>
+        {liveness.ageSec !== null && (
+          <span className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+            {isStalled ? `Fără ping de ${formatAgeShort(liveness.ageSec)}` : `Oprit de ${formatAgeShort(liveness.ageSec)}`}
+          </span>
+        )}
+      </div>
+    );
   }
-  return 0;
+
+  if (isBlackLoading) {
+    return (
+      <div className={`relative w-full h-full bg-slate-950 flex flex-col items-center justify-center text-center px-3 select-none ${className}`}>
+        <AlertTriangle className={`${compact ? 'w-5 h-5' : 'w-7 h-7'} text-amber-400 mb-1.5`} />
+        <span className={`font-bold uppercase tracking-wider text-amber-300 ${compact ? 'text-[10px]' : 'text-xs'}`}>
+          Ecran negru / Încărcare
+        </span>
+        <span className="text-[10px] text-slate-400 mt-0.5">Raportat de player</span>
+      </div>
+    );
+  }
+
+  if (liveMediaUrl) {
+    const isVid = isVideoAsset(liveMediaUrl);
+    return (
+      <div className={`relative w-full h-full bg-slate-950 overflow-hidden ${className}`}>
+        {isVid ? (
+          <video src={liveMediaUrl} muted autoPlay loop playsInline className="w-full h-full object-cover" />
+        ) : (
+          <img src={liveMediaUrl} alt={info.active_slide_title || screen?.name || 'TV'} className="w-full h-full object-cover" />
+        )}
+        {activeIdx !== null && slidesTotal > 0 && (
+          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-sm">
+            {activeIdx + 1} / {slidesTotal}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (showFallbackThumb && resolvedFallback) {
+    return (
+      <div className={`relative w-full h-full bg-slate-900 overflow-hidden ${className}`}>
+        {fallbackIsVideo || isVideoAsset(resolvedFallback) ? (
+          <video src={resolvedFallback} muted autoPlay loop playsInline className="w-full h-full object-cover opacity-85" />
+        ) : (
+          <img src={resolvedFallback} alt={screen?.name || 'TV'} className="w-full h-full object-cover opacity-85" />
+        )}
+        <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-semibold text-slate-200">
+          {isConfirmedLive ? 'Raportat live' : 'Playlist (fără telemetrie)'}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`relative w-full h-full bg-slate-900 flex flex-col items-center justify-center text-center px-3 select-none ${className}`}>
+      <Monitor className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} text-slate-400 mb-1.5`} />
+      <span className="text-[11px] font-semibold text-slate-300">
+        {isConfirmedLive ? (info.active_slide_title || 'Redare activă') : 'Fără telemetrie vizuală'}
+      </span>
+      {!isConfirmedLive && (
+        <span className="text-[10px] text-slate-500 mt-0.5">Player-ul nu raportează imaginea</span>
+      )}
+    </div>
+  );
 };
 
 export const ClientAppBadge = ({ screen, compact = false, showSlide = true, showFallback = false }) => {
   if (!screen) return null;
-  const info = screen.client_info || {};
+  const tv = getTvTelemetrySummary(screen);
+  const { info, liveness, isLive, isBlackLoading, isConfirmedLive, activeIdx, slidesTotal } = tv;
   const appLabel = formatClientAppShort(screen.client_app, info);
   const hasTelemetry = Boolean(appLabel || screen.ws_connected || info.active_slide_title);
   const isBrasovSlug = /^smbv/i.test(screen.slug || '');
-  const liveness = getScreenLiveness(screen);
 
   if (!hasTelemetry && !showFallback && liveness.state !== 'stalled') return null;
 
   const isMsx = /media station x/i.test(appLabel || '') || Boolean(info.msx_mode);
-  const slideIdx = Number.isInteger(info.active_slide_index) ? info.active_slide_index : null;
-  const slidesTotal = Number.isInteger(info.slides_total) ? info.slides_total : null;
 
   return (
     <div className={`flex flex-col gap-1 min-w-0 ${compact ? '' : 'w-full'}`}>
@@ -200,13 +301,13 @@ export const ClientAppBadge = ({ screen, compact = false, showSlide = true, show
             <span>WS</span>
           </span>
         )}
-        {info.paused && (
+        {isLive && info.paused && (
           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70">
             <Pause className="w-2.5 h-2.5 shrink-0" />
             <span>Pauză</span>
           </span>
         )}
-        {info.is_override && (
+        {isLive && info.is_override && (
           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70">
             <Sparkles className="w-2.5 h-2.5 shrink-0" />
             <span>Remote</span>
@@ -214,17 +315,31 @@ export const ClientAppBadge = ({ screen, compact = false, showSlide = true, show
         )}
       </div>
 
-      {showSlide && (info.active_slide_title || info.active_playlist) && (
+      {showSlide && isLive && isBlackLoading && (
+        <div className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 min-w-0">
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          <span className="truncate font-medium">Ecran negru / Încărcare în MSX</span>
+        </div>
+      )}
+      {showSlide && isConfirmedLive && (info.active_slide_title || info.active_playlist) && (
         <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 min-w-0">
           <Play className="w-3 h-3 text-emerald-500 shrink-0 fill-current" />
           <span className="truncate font-medium">
             {info.active_slide_title || info.active_playlist}
           </span>
-          {slideIdx !== null && slidesTotal > 0 && (
+          {activeIdx !== null && slidesTotal > 0 && (
             <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
-              {slideIdx + 1}/{slidesTotal}
+              {activeIdx + 1}/{slidesTotal}
             </span>
           )}
+        </div>
+      )}
+      {showSlide && !isLive && info.active_slide_title && (
+        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 min-w-0">
+          <Clock className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            Ultimul: {info.active_slide_title}
+          </span>
         </div>
       )}
     </div>
@@ -399,40 +514,23 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
     return assignedPlaylists.filter((p) => (p.name || '').toLowerCase().includes(q));
   }, [assignedPlaylists, searchQuery]);
 
-  // Determine best live preview & metadata: confirmed TV telemetry first, server playlist sync fallback second
-  const hasTvTelemetry = Boolean(info.active_slide_title || info.last_telemetry_at || scr?.client_app);
-  const clockOffsetMs = displayData?.server_time_ms ? Number(displayData.server_time_ms) - Date.now() : 0;
-  const fallbackSlideIdx = useMemo(
-    () => computeSyncedSlideIndex(screenSlides, clockOffsetMs),
-    [screenSlides, clockOffsetMs]
-  );
-  const fallbackSlide = screenSlides[fallbackSlideIdx] || screenSlides[0] || null;
+  // Strictly reflect confirmed real telemetry from TV/MSX — never fabricate preview from server clock when offline/unconfirmed
+  const tvState = getTvTelemetrySummary(scr, nowMs);
+  const { isLive, isStalled, hasTelemetry: hasTvTelemetry, isBlackLoading, isConfirmedLive, activeIdx: displayedSlideIdx, engineLabel } = tvState;
 
-  const displayedSlideIdx =
-    hasTvTelemetry && Number.isInteger(info.active_slide_index)
-      ? info.active_slide_index
-      : screenSlides.length > 0
-      ? fallbackSlideIdx
-      : null;
-  const displayedSlidesTotal =
-    hasTvTelemetry && Number.isInteger(info.slides_total) && info.slides_total > 0
-      ? info.slides_total
-      : screenSlides.length > 0
-      ? screenSlides.length
-      : null;
-
-  const displayedTitle =
-    info.active_slide_title ||
-    (fallbackSlide ? fallbackSlide.title : null) ||
-    'Niciun playlist asignat acestui ecran';
+  const displayedTitle = !isLive
+    ? isStalled
+      ? `Semnal întrerupt (${formatAgeShort(liveness.ageSec)})`
+      : 'TV offline / oprit'
+    : isBlackLoading
+    ? 'Ecran negru / Încărcare în player'
+    : isConfirmedLive
+    ? info.active_slide_title
+    : hasTvTelemetry
+    ? info.active_playlist || 'Conectat (fără slide raportat)'
+    : 'Player fără telemetrie live';
 
   const displayedPlaylistLabel = info.active_playlist || activePlaylistName || '—';
-
-  const rawPreviewUrl =
-    info.active_slide_url ||
-    (fallbackSlide && fallbackSlide.type !== 'web' ? fallbackSlide.thumbnail_url || fallbackSlide.file_url : '') ||
-    '';
-  const slideUrl = resolveMediaUrl(rawPreviewUrl);
 
   const sendCommand = async (action, extra = {}, keyOverride = null) => {
     if (!scr?.id || sendingKey) return;
@@ -472,11 +570,6 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
   };
 
   if (!scr) return null;
-
-  const slideIndexDisplay =
-    displayedSlideIdx !== null && displayedSlidesTotal > 0
-      ? `${displayedSlideIdx + 1} / ${displayedSlidesTotal}`
-      : null;
 
   const formattedTelemetryTime = info.last_telemetry_at
     ? new Date(info.last_telemetry_at).toLocaleTimeString('ro-RO', {
@@ -590,57 +683,53 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
             </div>
           )}
 
-          {/* Now Playing Live Card */}
+          {/* Real TV / Media Station X Display Card */}
           <div className="rounded-3xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 p-4 flex flex-col sm:flex-row gap-4">
-            <div className="relative w-full sm:w-48 aspect-video rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/50 dark:border-slate-700 shrink-0 flex items-center justify-center">
-              {slideUrl ? (
-                isVideoAsset(slideUrl) ? (
-                  <video
-                    src={slideUrl}
-                    muted
-                    autoPlay
-                    loop
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <img
-                    src={slideUrl}
-                    alt={displayedTitle}
-                    className="w-full h-full object-cover"
-                  />
-                )
-              ) : (
-                <div className="flex flex-col items-center gap-1.5 text-slate-400">
-                  <Tv className="w-7 h-7" />
-                  <span className="text-[11px]">Fără preview</span>
-                </div>
-              )}
-              {slideIndexDisplay && (
-                <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-bold tabular-nums backdrop-blur-sm">
-                  {slideIndexDisplay}
-                </span>
-              )}
+            <div className="relative w-full sm:w-48 aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-slate-200/50 dark:border-slate-700 shrink-0">
+              <ScreenLiveSurface screen={scr} showFallbackThumb={false} />
             </div>
 
             <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
               <div className="space-y-1.5 min-w-0">
                 <div className="flex items-center flex-wrap gap-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    {info.active_slide_title ? 'Confirmat live pe TV' : 'Playlist activ pe TV'}
+                  <span
+                    className={`text-[11px] font-bold uppercase tracking-wider ${
+                      !isLive
+                        ? 'text-rose-500 dark:text-rose-400'
+                        : isBlackLoading
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : isConfirmedLive
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    {!isLive
+                      ? isStalled
+                        ? 'Semnal oprit — nu confirmă redarea'
+                        : 'TV offline — nu afișează'
+                      : isBlackLoading
+                      ? 'Raportat din player: ecran negru'
+                      : isConfirmedLive
+                      ? 'Raportat live din Media Station / TV'
+                      : 'Online — fără telemetrie conținut'}
                   </span>
-                  {!scr.client_app && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100/90 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
-                      Din server (TV așteaptă refresh v2)
+                  {isConfirmedLive && engineLabel && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70">
+                      {engineLabel}
                     </span>
                   )}
-                  {info.is_override && (
+                  {!scr.client_app && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100/90 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                      Player clasic (fără telemetrie)
+                    </span>
+                  )}
+                  {isLive && info.is_override && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300">
                       <Sparkles className="w-2.5 h-2.5" />
                       Override manual
                     </span>
                   )}
-                  {info.paused && (
+                  {isLive && info.paused && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300">
                       <Pause className="w-2.5 h-2.5" />
                       În pauză
@@ -651,9 +740,15 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
                 <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
                   {displayedTitle}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  Playlist: <span className="font-semibold text-slate-700 dark:text-slate-200">{displayedPlaylistLabel}</span>
-                </p>
+                {!isLive && info.active_slide_title ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    Ultimul slide înainte de oprire: <span className="font-medium text-slate-600 dark:text-slate-300">{info.active_slide_title}</span> ({displayedPlaylistLabel})
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    Playlist: <span className="font-semibold text-slate-700 dark:text-slate-200">{displayedPlaylistLabel}</span>
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center flex-wrap justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-slate-700/70 tabular-nums">
@@ -797,7 +892,8 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
                   filteredSlides.map((item) => {
                     const thumb = resolveMediaUrl(item.type === 'web' ? item.thumbnail_url : item.thumbnail_url || item.file_url);
                     const isBusy = sendingKey === `slide:${item.idx}`;
-                    const isActiveNow = displayedSlideIdx === item.idx;
+                    const isActiveNow = isConfirmedLive && displayedSlideIdx === item.idx;
+                    const wasLastActive = !isLive && hasTvTelemetry && Number.isInteger(info.active_slide_index) && info.active_slide_index === item.idx;
                     return (
                       <div
                         key={`${item.id}-${item.idx}`}
@@ -826,11 +922,15 @@ export const ScreenRemoteModal = ({ screen: initialScreen, open, onOpenChange, o
                             <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
                               {item.title}
                             </p>
-                            {isActiveNow && (
+                            {isActiveNow ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/70 dark:text-emerald-300 shrink-0">
                                 Activ
                               </span>
-                            )}
+                            ) : wasLastActive ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-300 shrink-0">
+                                Ultimul
+                              </span>
+                            ) : null}
                           </div>
                           <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                             <span className="uppercase font-medium">{item.type}</span>

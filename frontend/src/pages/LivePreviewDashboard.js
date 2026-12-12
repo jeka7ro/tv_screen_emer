@@ -18,7 +18,7 @@ import api from '../utils/api';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Radio as RemoteIcon } from 'lucide-react';
-import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon, getScreenLiveness } from '../components/ScreenRemoteModal';
+import { ScreenRemoteModal, ClientAppBadge, RemoteControlIcon, getScreenLiveness, ScreenLiveSurface, getTvTelemetrySummary } from '../components/ScreenRemoteModal';
 
 export const LivePreviewDashboard = () => {
     const [screens, setScreens] = useState([]);
@@ -617,20 +617,31 @@ export const LivePreviewDashboard = () => {
                                     setShowFullscreen(true);
                                 }}
                             >
-                                {/* LIVE PREVIEW */}
-                                <div className="relative aspect-video bg-slate-900 rounded-2xl overflow-hidden mb-3">
-                                    {idx < mountedCount ? (
-                                        <iframe
-                                            src={`/display/${screen.slug}?preview=true`}
-                                            title={screen.name}
-                                            className="absolute inset-0 border-0 w-full h-full"
-                                            style={{ pointerEvents: 'none' }}
-                                        />
-                                    ) : (
-                                        <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
-                                            Se încarcă previzualizarea...
-                                        </div>
-                                    )}
+                                {/* REAL TV / MEDIA STATION STATE PREVIEW */}
+                                <div className="relative aspect-video bg-slate-950 rounded-2xl overflow-hidden mb-3">
+                                    {(() => {
+                                        const tv = getTvTelemetrySummary(screen);
+                                        if (!tv.isLive || tv.hasTelemetry) {
+                                            return <ScreenLiveSurface screen={screen} showFallbackThumb={false} compact />;
+                                        }
+                                        return idx < mountedCount ? (
+                                            <>
+                                                <iframe
+                                                    src={`/display/${screen.slug}?preview=true`}
+                                                    title={screen.name}
+                                                    className="absolute inset-0 border-0 w-full h-full"
+                                                    style={{ pointerEvents: 'none' }}
+                                                />
+                                                <span className="absolute bottom-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded bg-black/75 text-[9px] text-slate-200">
+                                                    Simulare link (fără telemetrie)
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+                                                Se încarcă previzualizarea...
+                                            </div>
+                                        );
+                                    })()}
                                     <div className="absolute top-2 right-2 bg-black/70 p-1.5 rounded-full z-20">
                                         <Maximize2 className="w-4 h-4 text-white" />
                                     </div>
@@ -748,17 +759,25 @@ export const LivePreviewDashboard = () => {
 
                     {selectedScreen && (
                         <div className="space-y-4">
-                            {/* Large LIVE Preview */}
-                            <div className="aspect-video bg-slate-900 rounded-lg overflow-hidden">
-                                <iframe
-                                    src={`/display/${selectedScreen.slug}?preview=true`}
-                                    title={selectedScreen.name}
-                                    className="w-full h-full border-0"
-                                    style={{
-                                        transform: 'scale(1)',
-                                        transformOrigin: 'top left',
-                                    }}
-                                />
+                            {/* Large REAL TV State Preview */}
+                            <div className="aspect-video bg-slate-950 rounded-lg overflow-hidden">
+                                {(() => {
+                                    const tv = getTvTelemetrySummary(selectedScreen);
+                                    if (!tv.isLive || tv.hasTelemetry) {
+                                        return <ScreenLiveSurface screen={selectedScreen} showFallbackThumb={false} />;
+                                    }
+                                    return (
+                                        <iframe
+                                            src={`/display/${selectedScreen.slug}?preview=true`}
+                                            title={selectedScreen.name}
+                                            className="w-full h-full border-0"
+                                            style={{
+                                                transform: 'scale(1)',
+                                                transformOrigin: 'top left',
+                                            }}
+                                        />
+                                    );
+                                })()}
                             </div>
 
                             {/* Screen Details */}

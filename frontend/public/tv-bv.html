@@ -2369,8 +2369,55 @@
 
             var svEl = document.getElementById('bv-stream-video');
             var hwEl = document.getElementById('hw-video');
-            var diagStr = 'v=bv9'
+            var slidesEl = document.getElementById('slides');
+            var ovrEl = document.getElementById('override-layer');
+            var renderStatus = 'black_loading';
+            if (typeof document !== 'undefined' && document.hidden) {
+                renderStatus = 'hidden';
+            } else if (remoteOverride) {
+                var ovrImg = ovrEl ? ovrEl.querySelector('img') : null;
+                var ovrVid = ovrEl ? ovrEl.querySelector('video') : null;
+                var ovrIfr = ovrEl ? ovrEl.querySelector('iframe') : null;
+                var ovrReady = Boolean(
+                    ovrEl && ovrEl.style.display !== 'none' && (
+                        (ovrImg && ovrImg.complete && ovrImg.naturalWidth > 0) ||
+                        (ovrVid && ovrVid.readyState >= 2) ||
+                        ovrIfr
+                    )
+                );
+                renderStatus = ovrReady ? (isPausedByRemote ? 'paused' : 'playing_override') : 'black_loading';
+            } else if (isPausedByRemote) {
+                renderStatus = 'paused';
+            } else if (bvStreamModeActive) {
+                var svShown = Boolean(
+                    svEl && svEl.style.display !== 'none' &&
+                    slidesEl && slidesEl.style.visibility === 'hidden' &&
+                    !svEl.paused && !svEl.seeking && svEl.readyState >= 3 && svEl.videoWidth > 0
+                );
+                renderStatus = svShown ? 'playing_mp4' : 'black_loading';
+            } else {
+                var curSlideDom = document.getElementById('slide-' + currentSlide);
+                var slImg = curSlideDom ? curSlideDom.querySelector('img') : null;
+                var slVid = curSlideDom ? curSlideDom.querySelector('video') : null;
+                var slIfr = curSlideDom ? curSlideDom.querySelector('iframe') : null;
+                var slReady = Boolean(
+                    slidesEl && (!slidesEl.style.visibility || slidesEl.style.visibility === 'visible') && curSlideDom && (
+                        (slImg && slImg.complete && slImg.naturalWidth > 0) ||
+                        (slVid && slVid.readyState >= 2) ||
+                        slIfr
+                    )
+                );
+                renderStatus = slReady ? 'playing_slides' : 'black_loading';
+            }
+
+            if (renderStatus === 'black_loading' && !isPausedByRemote) {
+                activeTitle = 'Ecran negru / Încărcare în player';
+                activeUrl = '';
+            }
+
+            var diagStr = 'v=bv10'
                 + ' eng=' + (bvStreamModeActive ? 'mp4' : 'slides')
+                + ' rs=' + renderStatus
                 + ' hid=' + (typeof document !== 'undefined' ? !!document.hidden : false)
                 + ' vt=' + (svEl ? Number(svEl.currentTime || 0).toFixed(1) : '-')
                 + ' vp=' + (svEl ? !!svEl.paused : true)
@@ -2396,6 +2443,7 @@
                     msx_mode: detectClientApp() === 'Media Station X',
                     is_override: !!remoteOverride,
                     current_url: window.location.href,
+                    render_status: renderStatus,
                     diag: diagStr
                 }
             };
