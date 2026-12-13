@@ -505,6 +505,7 @@ function Open-LgSsapSession {
         $scheme = if ($port -eq 3001) { 'wss' } else { 'ws' }
         $uri = "${scheme}://${Ip}:${port}/"
         $ws = $null
+        $promptShown = $false
         try {
             $ws = Connect-LgWebSocket -Uri $uri -TimeoutMs $ConnectTimeoutMs
 
