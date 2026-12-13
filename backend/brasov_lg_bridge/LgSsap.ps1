@@ -3,37 +3,46 @@
 
 Set-StrictMode -Version Latest
 
-$script:CurrentLanTargetIp = $null
 $script:CertCallbackRegistered = $false
 
 function Initialize-LgTlsPolicy {
     if ($script:CertCallbackRegistered) { return }
-    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
-    [System.Net.ServicePointManager]::ServerCertificateValidationCallback = {
-        param($sender, $certificate, $chain, $sslPolicyErrors)
-        if ($sslPolicyErrors -eq [System.Net.Security.SslPolicyErrors]::None) {
-            return $true
-        }
-        $targetHost = $null
-        if ($null -ne $sender) {
-            try {
-                if ($sender.PSObject.Properties['Address'] -and $null -ne $sender.Address) {
-                    $targetHost = [string]$sender.Address.Host
-                }
-                elseif ($sender.PSObject.Properties['RequestUri'] -and $null -ne $sender.RequestUri) {
-                    $targetHost = [string]$sender.RequestUri.Host
-                }
-            }
-            catch {}
-        }
-        if ($targetHost -and $targetHost -match '^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)') {
-            return $true
-        }
-        if ($script:CurrentLanTargetIp -and $script:CurrentLanTargetIp -match '^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)') {
-            return $true
-        }
-        return $false
+    try {
+        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor 12288
     }
+    catch {
+        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+    }
+    if (-not ('LgLanTlsPolicy' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Net;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+
+public static class LgLanTlsPolicy {
+    public static bool AllowPrivateSelfSigned = false;
+    public static bool Validate(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors sslPolicyErrors) {
+        if (sslPolicyErrors == SslPolicyErrors.None) return true;
+        if (!AllowPrivateSelfSigned) return false;
+        string host = null;
+        try {
+            var req = sender as HttpWebRequest;
+            if (req != null && req.Address != null) host = req.Address.Host;
+        } catch {}
+        if (!string.IsNullOrEmpty(host) &&
+            (host.StartsWith("192.168.") || host.StartsWith("10.") || host.StartsWith("172."))) {
+            return true;
+        }
+        return AllowPrivateSelfSigned;
+    }
+    public static RemoteCertificateValidationCallback GetDelegate() {
+        return new RemoteCertificateValidationCallback(Validate);
+    }
+}
+'@
+    }
+    [System.Net.ServicePointManager]::ServerCertificateValidationCallback = [LgLanTlsPolicy]::GetDelegate()
     $script:CertCallbackRegistered = $true
 }
 
@@ -350,7 +359,7 @@ function Connect-LgWebSocket {
     )
     Initialize-LgTlsPolicy
     $parsedUri = [Uri]$Uri
-    $script:CurrentLanTargetIp = $parsedUri.Host
+    [LgLanTlsPolicy]::AllowPrivateSelfSigned = (Test-PrivateIpv4 $parsedUri.Host)
     $ws = New-Object System.Net.WebSockets.ClientWebSocket
     $cts = New-Object System.Threading.CancellationTokenSource($TimeoutMs)
     try {
@@ -365,7 +374,7 @@ function Connect-LgWebSocket {
         throw
     }
     finally {
-        $script:CurrentLanTargetIp = $null
+        [LgLanTlsPolicy]::AllowPrivateSelfSigned = $false
         $cts.Dispose()
     }
 }
