@@ -1,4 +1,4 @@
-# One-time interactive discovery, SSAP pairing, and config builder for Brasov LG webOS TVs.
+﻿# One-time interactive discovery, SSAP pairing, and config builder for Brasov LG webOS TVs.
 # Safe to run manually from PowerShell; does NOT install any scheduled task by itself.
 
 param(
@@ -127,12 +127,27 @@ foreach ($d in $discovered) {
 
     Write-Host "  Trimit cerere de conexiune spre $($d.Ip):$($d.PreferredPort)..." -ForegroundColor Yellow
     if (-not $savedKey) {
-        Write-Host '  >>> UITA-TE PE TV! Cand apare popup-ul pe ecran, apasa ALLOW / DA cu telecomanda (ai 90s) <<<' -ForegroundColor Magenta
+        Write-Host '  >>> UITA-TE PE TV! Cand apare popup-ul pe ecran, apasa ALLOW / DA cu telecomanda (retrimit automat timp de ~5 minute pana apasa cineva) <<<' -ForegroundColor Magenta
     }
 
     $session = $null
     try {
-        $session = Open-LgSsapSession -Ip $d.Ip -PreferredPort $d.PreferredPort -ClientKey $savedKey -ConnectTimeoutMs 3000 -PairingWaitSec 90
+        $maxAttempts = if ($savedKey) { 1 } else { 5 }
+        for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            try {
+                if ($attempt -gt 1) {
+                    Write-Host "  [TV] Popup-ul LG dureaza ~60s si a expirat — retrimit popup-ul pe $($d.Ip) (incercarea $attempt/$maxAttempts)..." -ForegroundColor Yellow
+                }
+                $session = Open-LgSsapSession -Ip $d.Ip -PreferredPort $d.PreferredPort -ClientKey $savedKey -ConnectTimeoutMs 3000 -PairingWaitSec 65
+                break
+            }
+            catch {
+                if ($attempt -ge $maxAttempts -or $savedKey) {
+                    throw
+                }
+                Start-Sleep -Seconds 2
+            }
+        }
         Write-Host "  [OK] Imperecheat pe $($session.Scheme)://$($session.Ip):$($session.Port)!" -ForegroundColor Green
 
         $pwrState = 'unknown'
