@@ -159,6 +159,7 @@ try {
 
         $pollSec = [Math]::Max(15, [int](Get-ObjProp $cfg 'poll_interval_sec' 30))
         $nudgeSec = [Math]::Max(45, [int](Get-ObjProp $cfg 'nudge_interval_sec' 180))
+        $enablePointerNudge = [bool](Get-ObjProp $cfg 'enable_pointer_nudge' $false)
         $activeStart = [string](Get-ObjProp $cfg 'active_start' '09:45')
         $activeEnd = [string](Get-ObjProp $cfg 'active_end' '22:15')
         $autoTurnOn = [bool](Get-ObjProp $cfg 'auto_turn_on_screen' $true)
@@ -265,8 +266,6 @@ try {
                             'turn_on_screen' {
                                 $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
                                 $turnOnSent = $true
-                                Send-LgPointerNudge -Session $session -TimeoutMs 2500
-                                $nudgeSent = $true
                             }
                             'launch_msx' {
                                 $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
@@ -330,14 +329,23 @@ try {
                         }
 
                         $lastNudge = if ($lastNudgeAt.ContainsKey($slug)) { $lastNudgeAt[$slug] } else { [DateTime]::MinValue }
-                        if (($nowUtc - $lastNudge).TotalSeconds -ge $nudgeSec -or $turnOnSent) {
-                            try {
-                                Send-LgPointerNudge -Session $session -TimeoutMs 2500
-                                $nudgeSent = $true
-                                $lastNudgeAt[$slug] = $nowUtc
+                        if (($nowUtc - $lastNudge).TotalSeconds -ge $nudgeSec) {
+                            $lastNudgeAt[$slug] = $nowUtc
+                            if ($autoTurnOn -and -not $turnOnSent) {
+                                try {
+                                    $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
+                                    $turnOnSent = $true
+                                }
+                                catch {}
                             }
-                            catch {
-                                Write-BridgeLog "${slug}: pointer nudge failed: $($_.Exception.Message)" 'WARN'
+                            if ($enablePointerNudge) {
+                                try {
+                                    Send-LgPointerNudge -Session $session -TimeoutMs 2500
+                                    $nudgeSent = $true
+                                }
+                                catch {
+                                    Write-BridgeLog "${slug}: pointer nudge failed: $($_.Exception.Message)" 'WARN'
+                                }
                             }
                         }
                     }
