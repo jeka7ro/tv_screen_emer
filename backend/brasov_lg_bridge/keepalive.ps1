@@ -72,6 +72,45 @@ function Set-ObjProp {
     }
 }
 
+function Invoke-BridgePostJson {
+    param(
+        [Parameter(Mandatory = $true)][string]$Url,
+        [Parameter(Mandatory = $true)][string]$BridgeToken,
+        [Parameter(Mandatory = $true)][string]$JsonBody,
+        [int]$TimeoutMs = 6000
+    )
+    $req = [System.Net.HttpWebRequest]([System.Net.WebRequest]::Create($Url))
+    $req.Method = 'POST'
+    $req.ContentType = 'application/json; charset=utf-8'
+    $req.Timeout = $TimeoutMs
+    $req.ReadWriteTimeout = $TimeoutMs
+    $req.Headers.Add('X-Bridge-Token', $BridgeToken)
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($JsonBody)
+    $req.ContentLength = $bytes.Length
+    $reqStream = $req.GetRequestStream()
+    try {
+        $reqStream.Write($bytes, 0, $bytes.Length)
+    }
+    finally {
+        $reqStream.Dispose()
+    }
+    $resp = $req.GetResponse()
+    try {
+        $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+        try {
+            $raw = $sr.ReadToEnd()
+        }
+        finally {
+            $sr.Dispose()
+        }
+        if ([string]::IsNullOrWhiteSpace($raw)) { return $null }
+        return ($raw | ConvertFrom-Json)
+    }
+    finally {
+        $resp.Dispose()
+    }
+}
+
 function Test-InScheduleWindow {
     param([string]$StartHHmm, [string]$EndHHmm)
     try {
@@ -357,15 +396,15 @@ try {
         $syncStatus = 'no_token'
         if ($apiBase -and $bridgeToken) {
             try {
-                $syncBody = @{
-                    host           = $env:COMPUTERNAME
+                $syncPayload = @{
+                    host           = [string]$env:COMPUTERNAME
                     bridge_version = '1.0.0'
                     ts             = $nowUtc.ToString('o')
-                    screens        = @($screenReports)
+                    screens        = $screenReports.ToArray()
                     acks           = $acksToSend
-                } | ConvertTo-Json -Depth 8 -Compress
-                $headers = @{ 'X-Bridge-Token' = $bridgeToken }
-                $syncResp = Invoke-RestMethod -Method Post -Uri "$apiBase/brasov-bridge/sync" -Headers $headers -ContentType 'application/json' -Body $syncBody -TimeoutSec 6
+                }
+                $syncBody = $syncPayload | ConvertTo-Json -Depth 8 -Compress
+                $syncResp = Invoke-BridgePostJson -Url "$apiBase/brasov-bridge/sync" -BridgeToken $bridgeToken -JsonBody $syncBody -TimeoutMs 6000
                 $acksToSend = @{}
                 $syncStatus = 'ok'
                 $cmdsObj = Get-ObjProp $syncResp 'pending_commands' $null
@@ -380,7 +419,8 @@ try {
             }
             catch {
                 $syncStatus = 'err'
-                Write-BridgeLog "Back Office sync failed: $($_.Exception.Message)" 'WARN'
+                $lineNo = if ($_.InvocationInfo) { $_.InvocationInfo.ScriptLineNumber } else { '?' }
+                Write-BridgeLog "Back Office sync failed (line $lineNo): $($_.Exception.Message)" 'WARN'
             }
         }
 
