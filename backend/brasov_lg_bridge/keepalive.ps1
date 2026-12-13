@@ -95,6 +95,7 @@ $lastNudgeAt = @{}
 $lastArpScanAt = @{}
 $pendingServerCmds = @{}
 $acksToSend = @{}
+$cycleCount = 0
 
 try {
     Write-BridgeLog "LgTvKeepAlive started (PID=$PID, Priority=BelowNormal)"
@@ -351,7 +352,9 @@ try {
             catch {}
         }
 
+        $cycleCount += 1
         $fastNext = $false
+        $syncStatus = 'no_token'
         if ($apiBase -and $bridgeToken) {
             try {
                 $syncBody = @{
@@ -364,6 +367,7 @@ try {
                 $headers = @{ 'X-Bridge-Token' = $bridgeToken }
                 $syncResp = Invoke-RestMethod -Method Post -Uri "$apiBase/brasov-bridge/sync" -Headers $headers -ContentType 'application/json' -Body $syncBody -TimeoutSec 6
                 $acksToSend = @{}
+                $syncStatus = 'ok'
                 $cmdsObj = Get-ObjProp $syncResp 'pending_commands' $null
                 if ($null -ne $cmdsObj) {
                     foreach ($p in $cmdsObj.PSObject.Properties) {
@@ -375,8 +379,16 @@ try {
                 }
             }
             catch {
+                $syncStatus = 'err'
                 Write-BridgeLog "Back Office sync failed: $($_.Exception.Message)" 'WARN'
             }
+        }
+
+        if ($Once -or ($cycleCount % 20 -eq 1)) {
+            $parts = @($screenReports | ForEach-Object {
+                "$($_.slug)=$($_.power_state)(app=$($_.foreground_app),nudge=$($_.nudge_sent),err=$($_.last_error))"
+            })
+            Write-BridgeLog "Cycle #$cycleCount [sync=$syncStatus]: $($parts -join ' | ')"
         }
 
         if ($Once) { break }
