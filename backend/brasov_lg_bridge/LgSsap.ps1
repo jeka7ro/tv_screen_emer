@@ -540,8 +540,9 @@ function Open-LgSsapSession {
                         Seq         = 10
                     }
                 }
-                elseif ($resp.type -eq 'response' -and $null -ne $resp.payload -and $resp.payload.pairingType -eq 'PROMPT') {
+                elseif ($resp.type -eq 'response' -and $null -ne $resp.payload -and $resp.payload.PSObject.Properties['pairingType'] -and $resp.payload.pairingType -eq 'PROMPT') {
                     $promptShown = $true
+                    Write-Host "  [TV] Popup-ul ALLOW/DA a aparut pe ecranul $Ip! Astept telecomanda..." -ForegroundColor Yellow
                     continue
                 }
                 elseif ($resp.type -eq 'error') {
@@ -554,6 +555,9 @@ function Open-LgSsapSession {
         catch {
             $lastErr = $_
             Close-LgWebSocket -Socket $ws
+            if ($promptShown) {
+                throw "Popup-ul a aparut pe TV ($($Ip):$($port)), dar nu a fost confirmat pe telecomanda in timp util."
+            }
         }
     }
 

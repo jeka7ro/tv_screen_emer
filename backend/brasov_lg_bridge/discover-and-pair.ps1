@@ -127,12 +127,12 @@ foreach ($d in $discovered) {
 
     Write-Host "  Trimit cerere de conexiune spre $($d.Ip):$($d.PreferredPort)..." -ForegroundColor Yellow
     if (-not $savedKey) {
-        Write-Host '  >>> UITA-TE PE TV! Cand apare popup-ul pe ecran, apasa ALLOW / DA cu telecomanda (ai 60s) <<<' -ForegroundColor Magenta
+        Write-Host '  >>> UITA-TE PE TV! Cand apare popup-ul pe ecran, apasa ALLOW / DA cu telecomanda (ai 90s) <<<' -ForegroundColor Magenta
     }
 
     $session = $null
     try {
-        $session = Open-LgSsapSession -Ip $d.Ip -PreferredPort $d.PreferredPort -ClientKey $savedKey -ConnectTimeoutMs 3000 -PairingWaitSec 60
+        $session = Open-LgSsapSession -Ip $d.Ip -PreferredPort $d.PreferredPort -ClientKey $savedKey -ConnectTimeoutMs 3000 -PairingWaitSec 90
         Write-Host "  [OK] Imperecheat pe $($session.Scheme)://$($session.Ip):$($session.Port)!" -ForegroundColor Green
 
         $pwrState = 'unknown'
