@@ -160,7 +160,7 @@ foreach ($d in $discovered) {
             Write-Warning "  getPowerState error: $($_.Exception.Message)"
         }
         try {
-            $aResp = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.application/getForegroundAppInfo' -TimeoutMs 3000
+            $aResp = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.applicationManager/getForegroundAppInfo' -TimeoutMs 3000
             if ($aResp -and $aResp.appId) { $fgApp = [string]$aResp.appId }
         }
         catch {}

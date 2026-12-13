@@ -214,7 +214,7 @@ try {
                     $powerState = [string](Get-ObjProp $pResp 'state' 'unknown')
 
                     try {
-                        $aResp = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.application/getForegroundAppInfo' -TimeoutMs 2500
+                        $aResp = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.applicationManager/getForegroundAppInfo' -TimeoutMs 2500
                         $fgApp = [string](Get-ObjProp $aResp 'appId' '')
                     }
                     catch {}
