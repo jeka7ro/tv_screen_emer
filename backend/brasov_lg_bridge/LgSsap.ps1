@@ -287,7 +287,7 @@ function Find-LgWebOsTvs {
     foreach ($ip in ($found.Keys | Sort-Object)) {
         $entry = $found[$ip]
         if ($entry.ports.Count -eq 0) { continue }
-        $preferredPort = if ($entry.ports -contains 3001) { 3001 } else { $entry.ports[0] }
+        $preferredPort = if ($entry.ports -contains 3000) { 3000 } else { $entry.ports[0] }
         $mac = if ($macMap.ContainsKey($ip)) { $macMap[$ip] } else { '' }
         $results.Add([PSCustomObject]@{
             Ip            = $ip
@@ -354,11 +354,11 @@ function Connect-LgWebSocket {
     $ws = New-Object System.Net.WebSockets.ClientWebSocket
     $cts = New-Object System.Threading.CancellationTokenSource($TimeoutMs)
     try {
-        $ws.ConnectAsync($parsedUri, $cts.Token).GetAwaiter().GetResult()
+        $null = $ws.ConnectAsync($parsedUri, $cts.Token).GetAwaiter().GetResult()
         if ($ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) {
             throw "WebSocket state after connect: $($ws.State)"
         }
-        return $ws
+        return ,$ws
     }
     catch {
         try { $ws.Dispose() } catch {}
@@ -380,7 +380,7 @@ function Send-LgWsText {
     $seg = New-Object 'System.ArraySegment[byte]' (,$bytes)
     $cts = New-Object System.Threading.CancellationTokenSource($TimeoutMs)
     try {
-        $Socket.SendAsync($seg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()
+        $null = $Socket.SendAsync($seg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $cts.Token).GetAwaiter().GetResult()
     }
     finally {
         $cts.Dispose()
@@ -421,7 +421,7 @@ function Close-LgWebSocket {
         if ($Socket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
             $cts = New-Object System.Threading.CancellationTokenSource(800)
             try {
-                $Socket.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, '', $cts.Token).GetAwaiter().GetResult()
+                $null = $Socket.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, '', $cts.Token).GetAwaiter().GetResult()
             }
             catch {}
             finally {
