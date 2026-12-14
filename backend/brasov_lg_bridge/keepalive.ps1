@@ -111,6 +111,37 @@ function Invoke-BridgePostJson {
     }
 }
 
+function Invoke-LgAppLaunch {
+    param(
+        [Parameter(Mandatory = $true)]$Session,
+        [Parameter(Mandatory = $true)][string]$AppId,
+        [hashtable]$Params = $null
+    )
+    $payload = @{ id = $AppId }
+    if ($null -ne $Params) { $payload['params'] = $Params }
+    try {
+        $null = Invoke-LgSsapRequest -Session $Session -Uri 'ssap://system.launcher/launch' -Payload $payload -TimeoutMs 3000
+    }
+    catch {
+        $null = Invoke-LgSsapRequest -Session $Session -Uri 'ssap://com.webos.applicationManager/launch' -Payload $payload -TimeoutMs 3000
+    }
+}
+
+function Try-LgTurnOnScreen {
+    param([Parameter(Mandatory = $true)]$Session)
+    try {
+        $null = Invoke-LgSsapRequest -Session $Session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
+        return $true
+    }
+    catch {}
+    try {
+        $null = Invoke-LgSsapRequest -Session $Session -Uri 'ssap://com.webos.service.tv.power/turnOnScreen' -Payload @{ standbyMode = 'active' } -TimeoutMs 2500
+        return $true
+    }
+    catch {}
+    return $false
+}
+
 function Test-InScheduleWindow {
     param([string]$StartHHmm, [string]$EndHHmm)
     try {
@@ -264,20 +295,21 @@ try {
                     if ($cmdAction) {
                         switch ($cmdAction) {
                             'turn_on_screen' {
-                                $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
+                                $okOn = Try-LgTurnOnScreen -Session $session
+                                if (-not $okOn) {
+                                    # Fallback wake via app launch if turnOnScreen returns 401 on consumer firmware
+                                    Invoke-LgAppLaunch -Session $session -AppId $prefApp
+                                }
                                 $turnOnSent = $true
                             }
                             'launch_msx' {
-                                $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
-                                $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://system.launcher/launch' -Payload @{ id = 'de.benzac.msx' } -TimeoutMs 3000
+                                [void](Try-LgTurnOnScreen -Session $session)
+                                Invoke-LgAppLaunch -Session $session -AppId 'de.benzac.msx'
                                 $fgApp = 'de.benzac.msx'
                             }
                             'launch_browser' {
-                                $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
-                                $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://system.launcher/launch' -Payload @{
-                                    id     = 'com.webos.app.browser'
-                                    params = @{ target = "https://smr.onl/display/$slug" }
-                                } -TimeoutMs 3000
+                                [void](Try-LgTurnOnScreen -Session $session)
+                                Invoke-LgAppLaunch -Session $session -AppId 'com.webos.app.browser' -Params @{ target = "https://smr.onl/display/$slug" }
                                 $fgApp = 'com.webos.app.browser'
                             }
                             'nudge_awake' {
@@ -297,29 +329,22 @@ try {
                         $pwrLower = $powerState.ToLowerInvariant()
                         $isStandbyOrOff = ($pwrLower -ne 'active' -and $pwrLower -ne 'unknown' -and $pwrLower -ne '')
                         if ($autoTurnOn -and $isStandbyOrOff) {
-                            try {
-                                $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
+                            if (Try-LgTurnOnScreen -Session $session) {
                                 $turnOnSent = $true
                                 Write-BridgeLog "${slug}: panel was '$powerState' -> sent turnOnScreen"
-                                # Re-read state briefly
                                 Start-Sleep -Milliseconds 350
-                                $pAfter = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/getPowerState' -TimeoutMs 2000
-                                $powerState = [string](Get-ObjProp $pAfter 'state' $powerState)
-                            }
-                            catch {
-                                Write-BridgeLog "${slug}: turnOnScreen failed: $($_.Exception.Message)" 'WARN'
+                                try {
+                                    $pAfter = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/getPowerState' -TimeoutMs 2000
+                                    $powerState = [string](Get-ObjProp $pAfter 'state' $powerState)
+                                }
+                                catch {}
                             }
                         }
 
                         if ($autoLaunchIfSaver -and $fgApp -and ($fgApp -match 'screensaver|standby|adgallery')) {
                             try {
-                                $launchPayload = if ($prefApp -eq 'com.webos.app.browser') {
-                                    @{ id = 'com.webos.app.browser'; params = @{ target = "https://smr.onl/display/$slug" } }
-                                }
-                                else {
-                                    @{ id = $prefApp }
-                                }
-                                $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://system.launcher/launch' -Payload $launchPayload -TimeoutMs 3000
+                                $p = if ($prefApp -eq 'com.webos.app.browser') { @{ target = "https://smr.onl/display/$slug" } } else { $null }
+                                Invoke-LgAppLaunch -Session $session -AppId $prefApp -Params $p
                                 Write-BridgeLog "${slug}: exited screensaver ($fgApp) -> launched $prefApp"
                                 $fgApp = $prefApp
                             }
@@ -332,11 +357,7 @@ try {
                         if (($nowUtc - $lastNudge).TotalSeconds -ge $nudgeSec) {
                             $lastNudgeAt[$slug] = $nowUtc
                             if ($autoTurnOn -and -not $turnOnSent) {
-                                try {
-                                    $null = Invoke-LgSsapRequest -Session $session -Uri 'ssap://com.webos.service.tvpower/power/turnOnScreen' -TimeoutMs 2500
-                                    $turnOnSent = $true
-                                }
-                                catch {}
+                                if (Try-LgTurnOnScreen -Session $session) { $turnOnSent = $true }
                             }
                             if ($enablePointerNudge) {
                                 try {
